@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <string_view>
 
 namespace cydna {
@@ -37,24 +36,25 @@ cysokl::i32 findCyKineWrinkleRegion(std::string_view name) noexcept {
     return -1;
 }
 
-cysokl::u16 quantizeUnorm16(float w) noexcept {
-    const float clamped = std::clamp(w, 0.0f, 1.0f);
-    return static_cast<cysokl::u16>(std::lround(clamped * 65535.0f));
-}
-
-/// The strongest influences that fit in `joints`, in the numbering of the skeleton, as unorm16.
+/// The strongest influences that fit in `joints`, in the numbering of the skeleton, as unorm16 that sum to
+/// exactly 65535: each weight is rounded down, then the strongest ones take the missing units, one each.
+/// Giving them all to the first one could leave it below the second.
 Status quantizeInfluences(const SkinInfluence8& skin, std::span<const cysokl::u16> jointRemap,
                           std::span<cysokl::u16> joints, std::span<cysokl::u16> weights) noexcept {
     const SkinInfluence8 kept = strongestInfluences(skin, static_cast<cysokl::u32>(joints.size()));
-    for (std::size_t k = 0; k < joints.size() && kept.weights[k] > 0.0f; ++k) {
+    cysokl::i32 rest = 65535;
+    std::size_t used = 0u;
+    for (std::size_t k = 0; k < joints.size() && kept.weights[k] > 0.0f; ++k, ++used) {
         cysokl::u16 joint = kept.joints[k];
         if (!jointRemap.empty()) {
             if (joint >= jointRemap.size()) return Status::InvalidArgument;
             joint = jointRemap[joint];
         }
         joints[k] = joint;
-        weights[k] = quantizeUnorm16(kept.weights[k]);
+        weights[k] = static_cast<cysokl::u16>(static_cast<double>(kept.weights[k]) * 65535.0);
+        rest -= weights[k];
     }
+    for (std::size_t k = 0; rest > 0; k = (k + 1u) % used, --rest) ++weights[k];
     return Status::Ok;
 }
 

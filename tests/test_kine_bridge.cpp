@@ -149,6 +149,34 @@ int main() {
     CHECK((gpuSkin4[1].joints01 & 0xFFFFu) == 6u);  // joint 8, the strongest of the second case
     CHECK(packCyKineSkinInfluences4(hard, std::span(reversed).first(8u), gpuSkin4) == Status::InvalidArgument);
 
+    // The 16-bit weights sum to exactly 65535, as the header says: 20 000 draws, with 1 to 8 joints.
+    std::vector<SkinInfluence8> random(20'000u);
+    cysokl::u32 state = 12345u;
+    const auto next = [&] {
+        state = state * 1664525u + 1013904223u;
+        return state >> 8u;
+    };
+    for (SkinInfluence8& s : random) {
+        const cysokl::u32 count = 1u + next() % 8u;
+        for (cysokl::u32 k = 0; k < count; ++k) {
+            s.joints[k] = static_cast<cysokl::u16>(k);
+            s.weights[k] = static_cast<float>(1u + next() % 1000u) / 1000.0f;
+        }
+    }
+    CHECK(succeeded(packCyKineSkinInfluences8(random, {}, gpuSkin8)));
+    CHECK(succeeded(packCyKineSkinInfluences4(random, {}, gpuSkin4)));
+    std::size_t wrong8 = 0u, wrong4 = 0u;
+    const auto both = [](cysokl::u32 pair) { return (pair & 0xFFFFu) + (pair >> 16u); };
+    for (std::size_t v = 0; v < random.size(); ++v) {
+        const auto& s8 = gpuSkin8[v];
+        wrong8 += both(s8.weights01) + both(s8.weights23) + both(s8.weights45) + both(s8.weights67) != 65535u;
+        wrong4 += both(gpuSkin4[v].weights01) + both(gpuSkin4[v].weights23) != 65535u;
+        CHECK((s8.weights01 & 0xFFFFu) >= (s8.weights01 >> 16u));  // still the strongest first
+        const SkinInfluence8 exact = strongestInfluences(random[v], 8u);
+        CHECK(std::abs(static_cast<float>(s8.weights01 & 0xFFFFu) - exact.weights[0] * 65535.0f) < 1.1f);
+    }
+    CHECK_MSG(wrong8 == 0u && wrong4 == 0u, "wrong sum for %zu vertices of 20000 with 8 influences, %zu with 4", wrong8, wrong4);
+
     std::printf("cydna_test_kine_bridge: OK (retargetScale=%.3f, facialTargets=%u)\n", retargeter.translationScale(),
                 morphSet.count());
     return 0;
