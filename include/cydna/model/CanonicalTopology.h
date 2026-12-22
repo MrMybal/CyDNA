@@ -1,0 +1,59 @@
+// CyDNA — Unified multi-part canonical topology (4 UV tiles: Head, Body, Eyes, Mouth).
+// Copyright (c) 2026 MrMybal CyberAlien — MIT License.
+#pragma once
+
+#include "cydna/core/Hash.h"
+#include "cydna/core/Status.h"
+#include "cydna/core/Types.h"
+
+#include <string>
+#include <vector>
+
+namespace cydna {
+
+enum class CanonicalPart : cysokl::u8 {
+    Head = 0,
+    Body = 1,
+    EyeLeft = 2,
+    EyeRight = 3,
+    Mouth = 4,
+    Eyelashes = 5,
+    Eyebrows = 6,
+};
+
+enum class CanonicalUvTile : cysokl::u8 {
+    Tile1001_Head = 0,
+    Tile1002_Body = 1,
+    Tile1003_Eyes = 2,
+    Tile1004_Mouth = 3,
+};
+
+struct CanonicalMesh {
+    cysokl::u32 topologyVersion = 1u;
+    std::string topologyName;
+    std::vector<cyskalyr::Vec3> positions;  // cm, +X forward, +Y right, +Z up
+    std::vector<cyskalyr::Vec3> normals;
+    std::vector<cyskalyr::Vec2> uvs;
+    std::vector<cysokl::u32> indices;  // triangle list (3 * triangleCount)
+    std::vector<CanonicalPart> vertexParts;
+    std::vector<CanonicalUvTile> vertexTiles;
+
+    cysokl::u32 vertexCount() const noexcept { return static_cast<cysokl::u32>(positions.size()); }
+    cysokl::u32 triangleCount() const noexcept { return static_cast<cysokl::u32>(indices.size() / 3u); }
+
+    /// Validates internal array lengths, triangle bounds, and finite coordinates.
+    Status validate() const noexcept;
+    /// Deterministic structural hash of topology (vertex count, triangle connectivity, parts, tiles).
+    cysokl::u64 topologyHash() const noexcept;
+};
+
+/// Recomputes smooth area-weighted vertex normals for `positions` using `indices`.
+/// Zero allocation when `outNormals.size() == positions.size()`.
+Status recomputeVertexNormals(std::span<const cyskalyr::Vec3> positions, std::span<const cysokl::u32> indices,
+                              std::span<cyskalyr::Vec3> outNormals) noexcept;
+
+/// Builds a deterministic, self-contained humanoid calibration topology (head, torso/limbs,
+/// left/right eyes + eyelid rings, mouth) used for Milestone 1 validation and unit tests.
+CanonicalMesh buildCalibrationTopology();
+
+}  // namespace cydna

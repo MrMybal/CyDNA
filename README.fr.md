@@ -1,0 +1,24 @@
+# CyDNA
+
+Bibliothèque C++20 et Slang de personnages paramétriques unifiés (**réaliste et stylisé**) pour l'écosystème **Cyngine** (`CyKine`, `Cyveyl`, `CyBSSRDF`, `CyCharStudio`).
+
+* **Licence** : [MIT](LICENSE)
+* **Repère Cyngine** : `+X` avant, `+Y` droite, `+Z` haut, main gauche, `1 unité = 1 cm`
+* **Dépendance cœur** : uniquement `CySkalyr` (et `CySokl`) — zéro dépendance graphique ou Python dans `CyDNA::Core`
+
+## Fonctionnalités (v0.1.0 — Jalon 1)
+
+* **Format binaire `.cydna` (8–40 Ko)** et `.cydnapack` versionnés avec contrôle d'intégrité 64 bits.
+* **Topologie canonique multi-parties** (4 tiles UV : Tête, Corps, Yeux, Bouche) supportant à la fois les styles réalistes (`CyBSSRDF`) et stylisés (Cinéma / Fortnite).
+* **Évaluateur de morphs CPU & GPU Slang** (`CyDnaMorphEval.slang`) groupé en CSR par sommet, plus solveur de **Wrinkle Maps dynamiques** (`CyDnaWrinkleEval.slang`).
+* **Joint Regressor** : recalcule automatiquement les positions d'os, les poses locales/modèle et les matrices `InverseBind`, avec protection anti-pénétration œil/paupière (`enforceEyeClearance`).
+* **Ancrage barycentrique** (`SurfaceAttachment`) pour cils, sourcils, dents et accessoires.
+* **RBF Garment/Groom Transfer** (`RbfDeformer`) + anti-interpénétration (`pushOutsideSurface`) + transfert de skinning barycentrique jusqu'à 8 influences.
+
+## Compilation et tests
+
+```powershell
+cmake --preset windows-x64-tests -DCYDNA_SLANG_DIR="../../Shaderixel/external/slang"
+cmake --build --preset windows-x64-tests
+ctest --preset windows-x64-tests
+```

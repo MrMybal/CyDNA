@@ -1,0 +1,76 @@
+{
+  "version": 5,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-x64",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/windows-x64",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "${sourceDir}/../CySkalyr/build/install;${sourceDir}/../CySokl/build/install;${sourceDir}/../CyKine/build/install",
+        "CYDNA_DETERMINISTIC": "ON",
+        "CYDNA_ENABLE_CYKINE": "ON",
+        "CYDNA_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "windows-x64-tests",
+      "inherits": "windows-x64",
+      "binaryDir": "${sourceDir}/build/windows-x64-tests",
+      "cacheVariables": {
+        "CYDNA_BUILD_TESTS": "ON",
+        "CYDNA_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "portable",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/portable",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/../CySkalyr/build/install-linux;${sourceDir}/../CySokl/build/install-linux;${sourceDir}/../CyKine/build/install-linux",
+        "CYDNA_DETERMINISTIC": "ON",
+        "CYDNA_ENABLE_CYKINE": "ON",
+        "CYDNA_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "portable-tests",
+      "inherits": "portable",
+      "binaryDir": "${sourceDir}/build/portable-tests",
+      "cacheVariables": {
+        "CYDNA_BUILD_TESTS": "ON",
+        "CYDNA_WARNINGS_AS_ERRORS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-x64-tests",
+      "configurePreset": "windows-x64-tests",
+      "configuration": "Release"
+    },
+    {
+      "name": "portable-tests",
+      "configurePreset": "portable-tests"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-x64-tests",
+      "configurePreset": "windows-x64-tests",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "portable-tests",
+      "configurePreset": "portable-tests",
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}
