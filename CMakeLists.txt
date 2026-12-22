@@ -66,6 +66,7 @@ message(STATUS "CyDNA: CySkalyr ${CySkalyr_VERSION} (${CySkalyr_DIR})")
 add_library(CyDNACore STATIC
     src/model/CanonicalTopology.cpp
     src/model/DnaDocument.cpp
+    src/model/FacialChannels.cpp
     src/model/ArchetypePack.cpp
     src/deform/MorphEvaluator.cpp
     src/deform/JointRegressor.cpp

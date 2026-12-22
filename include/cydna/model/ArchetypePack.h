@@ -9,6 +9,7 @@
 
 #include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cydna {
@@ -70,10 +71,11 @@ struct BarycentricAnchor {
     float normalOffsetCm = 0.0f;
 };
 
-/// Maps a FACS channel to one of 8 wrinkle regions (forehead, glabella, crowFeetL/R, etc.).
+/// Makes a facial channel drive one of the 8 wrinkle regions. Both numbers are indices in named lists:
+/// compare or translate them by name, never by number, when another library has its own order.
 struct WrinkleMapping {
-    cysokl::u32 facsChannel = 0u;
-    cysokl::u32 wrinkleRegion = 0u;  // 0..7
+    cysokl::u32 facsChannel = 0u;    // ArchetypePack::facsChannelName()
+    cysokl::u32 wrinkleRegion = 0u;  // wrinkleRegionName(), 0..7
     float weight = 1.0f;
 };
 
@@ -93,6 +95,13 @@ struct ArchetypePack {
     cysokl::i32 findMorph(ParamId id, MorphCategory category) const noexcept;
     cysokl::i32 findMorphByName(std::string_view name) const noexcept;
     cysokl::i32 findJoint(std::string_view name) const noexcept;
+
+    /// Name of a facial channel: the 52 ARKit names, then the FacsExpression morphs that have another
+    /// name, in the order of `morphDeltas`. Empty past the last one.
+    std::string_view facsChannelName(cysokl::u32 channel) const noexcept;
+    /// Index of a facial channel, -1 when the pack has none of that name.
+    cysokl::i32 findFacsChannel(std::string_view name) const noexcept;
+
     Status validate() const noexcept;
 };
 

@@ -28,6 +28,7 @@ Status updateCyKineSkeleton(const EvaluatedRig& rig, std::span<const cysokl::u16
 
 /// Exports all FACS expression & corrective deltas and wrinkle drivers from `pack` into a
 /// CyKine MorphTargetSet and FacialRig (and optionally packs CyKine's CSR GpuMorphBuffer).
+/// Wrinkle channels and regions are matched by name, so the numbers of the two libraries may differ.
 Status buildCyKineFacialRig(const ArchetypePack& pack, cykine::MorphTargetSet& outMorphSet,
                             cykine::FacialRig& outFacialRig, cykine::GpuMorphBuffer* outGpuMorph = nullptr);
 

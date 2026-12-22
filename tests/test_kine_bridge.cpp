@@ -72,16 +72,51 @@ int main() {
     CHECK(morphSet.count() >= 2u);
     CHECK(cykGpuMorph.desc.vertexCount == vCount);
 
-    const cysokl::i32 jawCh = facialRig.findChannel(cykine::CurveId("jawOpen"));
-    CHECK(jawCh >= 0);
-    facialRig.setOverride(static_cast<cysokl::u32>(jawCh), 0.75f, 1.0f);
-    facialRig.setOverride(0u, 0.80f, 1.0f);  // channel 0 -> forehead wrinkle
+    // The lists of names of the two libraries are the same.
+    static_assert(kArkitChannelCount == cykine::kArkitBlendshapeCount);
+    for (cysokl::u32 i = 0; i < kArkitChannelCount; ++i) {
+        CHECK(arkitChannelName(i) == cykine::arkitBlendshapeName(i));
+    }
+    static_assert(gpu::kWrinkleRegionCount == cykine::kStandardWrinkleRegionCount);
+    for (cysokl::u32 i = 0; i < gpu::kWrinkleRegionCount; ++i) {
+        CHECK(facialRig.findWrinkleRegion(wrinkleRegionName(i)) >= 0);
+    }
 
+    // Wrinkles follow the name of the channel and of the region, whatever their numbers on each side.
     cykine::MorphWeights outWeights;
     CHECK(cykine::succeeded(outWeights.create(morphSet.count())));
-    facialRig.evaluate({}, {}, outWeights);
-    const cykine::gpu::GpuWrinkleWeights gw = facialRig.gpuWrinkleWeights();
-    CHECK(gw.regions0.x >= 0.79f);  // forehead wrinkle active
+    struct Expected {
+        const char* channel;
+        const char* region;  // nullptr: no wrinkle at all
+        float weight;
+    };
+    const Expected expected[] = {
+        {"browInnerUp", "forehead", 1.0f},           {"browDownLeft", "glabella", 0.9f},
+        {"browDownRight", "glabella", 0.9f},         {"eyeSquintLeft", "crowsFeetLeft", 1.0f},
+        {"eyeSquintRight", "crowsFeetRight", 1.0f},  {"mouthSmileLeft", "nasolabialLeft", 0.85f},
+        {"mouthSmileRight", "nasolabialRight", 0.85f}, {"mouthPucker", "lips", 0.8f},
+        {"jawOpen", "neck", 0.7f},                   {"eyeBlinkLeft", nullptr, 0.0f},
+        {"eyeLookInLeft", nullptr, 0.0f},            {"eyeBlinkRight", nullptr, 0.0f},
+        {"tongueOut", nullptr, 0.0f},
+    };
+    for (const Expected& e : expected) {
+        const cysokl::i32 channel = facialRig.findChannel(cykine::CurveId(e.channel));
+        CHECK(channel >= 0);
+        facialRig.clearOverrides();
+        facialRig.setOverride(static_cast<cysokl::u32>(channel), 1.0f, 1.0f);
+        facialRig.evaluate({}, {}, outWeights);
+        const cykine::WrinkleRegionWeights& got = facialRig.wrinkleWeights();
+        const cysokl::i32 region = e.region != nullptr ? facialRig.findWrinkleRegion(e.region) : -1;
+        CHECK(e.region == nullptr || region >= 0);
+        for (cysokl::u32 r = 0; r < got.count; ++r) {
+            const float want = static_cast<cysokl::i32>(r) == region ? e.weight : 0.0f;
+            if (std::abs(got[r] - want) > 1.0e-5f) {
+                std::fprintf(stderr, "FAIL: %s gives %.2f in region %u (%s), expected %.2f\n", e.channel, got[r], r,
+                             cykine::wrinkleRegionName(r), want);
+                return 1;
+            }
+        }
+    }
 
     // 5. Pack 8-influence and 4-influence GPU skin streams
     std::vector<cykine::gpu::GpuSkinInfluence8> gpuSkin8;
@@ -90,7 +125,7 @@ int main() {
     CHECK(succeeded(packCyKineSkinInfluences4(pack.skinWeights, tgtRemap, gpuSkin4)));
     CHECK(gpuSkin8.size() == vCount && gpuSkin4.size() == vCount);
 
-    std::printf("cydna_test_kine_bridge: OK (retargetScale=%.3f, facialTargets=%u, foreheadWrinkle=%.2f)\n",
-                retargeter.translationScale(), morphSet.count(), gw.regions0.x);
+    std::printf("cydna_test_kine_bridge: OK (retargetScale=%.3f, facialTargets=%u)\n", retargeter.translationScale(),
+                morphSet.count());
     return 0;
 }

@@ -103,13 +103,37 @@ int main() {
         }
     }
 
-    // 5. Wrinkle weights clamping & evaluation
-    const float facs[9] = {0.7f, 0.8f, 0.8f, 0.5f, 0.0f, 1.0f, 0.5f, 0.4f, 0.9f};
+    // 5. Wrinkle weights: channels in the order of facsChannelName(), each region clamped to [0, 1]
+    std::vector<float> facs(kArkitChannelCount, 0.0f);
+    const auto setChannel = [&](const char* name, float value) {
+        const cysokl::i32 channel = pack.findFacsChannel(name);
+        if (channel >= 0) facs[static_cast<std::size_t>(channel)] = value;
+        return channel >= 0 && pack.facsChannelName(static_cast<cysokl::u32>(channel)) == name;
+    };
+    CHECK(setChannel("browInnerUp", 0.7f) && setChannel("browDownLeft", 0.8f) && setChannel("browDownRight", 0.8f));
+    CHECK(setChannel("eyeSquintLeft", 0.5f) && setChannel("mouthSmileLeft", 1.0f) && setChannel("jawOpen", 1.0f));
+    CHECK(setChannel("eyeBlinkLeft", 1.0f));  // no wrinkle
     const gpu::GpuDnaWrinkleWeights w = evaluateWrinkleWeights(pack, facs);
     CHECK(std::abs(w.regions0123.x - 0.7f) < 1.0e-5f);   // forehead
     CHECK(std::abs(w.regions0123.y - 1.0f) < 1.0e-5f);   // glabella clamped (0.8*0.9 + 0.8*0.9 = 1.44 -> 1.0)
-    CHECK(std::abs(w.regions0123.z - 0.5f) < 1.0e-5f);   // crowFeetL
-    CHECK(std::abs(w.regions4567.x - 0.85f) < 1.0e-5f);  // nasolabialL
+    CHECK(std::abs(w.regions0123.z - 0.5f) < 1.0e-5f);   // crow's feet left
+    CHECK(w.regions0123.w == 0.0f);
+    CHECK(std::abs(w.regions4567.x - 0.85f) < 1.0e-5f);  // nasolabial left
+    CHECK(w.regions4567.y == 0.0f);
+    CHECK(std::abs(w.regions4567.z - 0.7f) < 1.0e-5f);   // neck
+    CHECK(w.regions4567.w == 0.0f);                      // lips
+
+    // An expression that ARKit does not have is a channel of its own, after the 52 others.
+    ArchetypePack extended = pack;
+    SparseMorphDelta custom;
+    custom.name = "nostrilFlare";
+    custom.id = hashName(custom.name);
+    custom.category = MorphCategory::FacsExpression;
+    extended.morphDeltas.push_back(custom);
+    CHECK(extended.findFacsChannel("nostrilFlare") == static_cast<cysokl::i32>(kArkitChannelCount));
+    CHECK(extended.facsChannelName(kArkitChannelCount) == "nostrilFlare");
+    CHECK(extended.facsChannelName(kArkitChannelCount + 1u).empty());
+    CHECK(pack.findFacsChannel("nostrilFlare") == -1);
 
     std::printf("cydna_test_morph_rig: OK (10 extreme morphologies verified)\n");
     return 0;

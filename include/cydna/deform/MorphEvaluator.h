@@ -43,6 +43,7 @@ Status evaluateGpuMorphBufferRef(const CanonicalMesh& baseMesh, const GpuMorphBu
                                  std::span<cyskalyr::Vec3> outNormals = {}) noexcept;
 
 /// Evaluates 8 dynamic wrinkle region weights clamped to [0, 1] from FACS channel weights.
+/// `facsChannelWeights[i]` is the value of the channel `pack.facsChannelName(i)`: ARKit order first.
 gpu::GpuDnaWrinkleWeights evaluateWrinkleWeights(const ArchetypePack& pack,
                                                  std::span<const float> facsChannelWeights) noexcept;
 

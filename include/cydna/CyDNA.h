@@ -16,5 +16,6 @@
 #include "cydna/model/ArchetypePack.h"
 #include "cydna/model/CanonicalTopology.h"
 #include "cydna/model/DnaDocument.h"
+#include "cydna/model/FacialChannels.h"
 #include "cydna/model/MaterialParams.h"
 #include "cydna/shared/GpuDnaTypes.h"

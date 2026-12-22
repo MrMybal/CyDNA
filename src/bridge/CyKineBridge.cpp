@@ -2,8 +2,11 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/bridge/CyKineBridge.h"
 
+#include "cydna/model/FacialChannels.h"
+
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace cydna {
 
@@ -23,6 +26,13 @@ Status fromCyKineStatus(cykine::Status s) noexcept {
         case cykine::Status::NotConverged: return Status::NotConverged;
     }
     return Status::Unsupported;
+}
+
+cysokl::i32 findCyKineWrinkleRegion(std::string_view name) noexcept {
+    for (cysokl::u32 i = 0; i < cykine::kStandardWrinkleRegionCount; ++i) {
+        if (name == cykine::wrinkleRegionName(i)) return static_cast<cysokl::i32>(i);
+    }
+    return -1;
 }
 
 cysokl::u16 quantizeUnorm16(float w) noexcept {
@@ -117,16 +127,20 @@ Status buildCyKineFacialRig(const ArchetypePack& pack, cykine::MorphTargetSet& o
         }
     }
 
-    // Map CyDNA wrinkle mappings onto CyKine's standard wrinkle regions (0..7).
+    // Wrinkle mappings: each side numbers its channels and regions its own way, the names are common.
     for (const auto& wm : pack.wrinkleMappings) {
-        if (wm.facsChannel < desc.channels.size() && wm.wrinkleRegion < cykine::kMaxWrinkleRegions) {
-            cykine::WrinkleDriver drv;
-            drv.channel = wm.facsChannel;
-            drv.region = wm.wrinkleRegion;
-            drv.weight = wm.weight;
-            drv.threshold = 0.0f;
-            desc.wrinkleDrivers.push_back(drv);
-        }
+        const std::string_view channelName = pack.facsChannelName(wm.facsChannel);
+        const cysokl::i32 region = findCyKineWrinkleRegion(wrinkleRegionName(wm.wrinkleRegion));
+        if (channelName.empty() || region < 0) return Status::CorruptData;
+        const auto channel = std::find(desc.channels.begin(), desc.channels.end(), channelName);
+        if (channel == desc.channels.end()) return Status::CorruptData;
+
+        cykine::WrinkleDriver drv;
+        drv.channel = static_cast<cysokl::u32>(channel - desc.channels.begin());
+        drv.region = static_cast<cysokl::u32>(region);
+        drv.weight = wm.weight;
+        drv.threshold = 0.0f;
+        desc.wrinkleDrivers.push_back(drv);
     }
 
     const Status createSt = fromCyKineStatus(outFacialRig.create(desc, set));

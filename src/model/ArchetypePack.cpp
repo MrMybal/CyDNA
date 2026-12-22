@@ -3,11 +3,26 @@
 #include "cydna/model/ArchetypePack.h"
 
 #include "cydna/deform/SurfaceAttachment.h"
+#include "cydna/model/FacialChannels.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace cydna {
+
+namespace {
+
+/// An expression that is not an ARKit one is a channel of its own, once per name.
+bool isExtraFacsChannel(const std::vector<SparseMorphDelta>& morphs, std::size_t index) noexcept {
+    const SparseMorphDelta& m = morphs[index];
+    if (m.category != MorphCategory::FacsExpression || m.name.empty() || findArkitChannel(m.name) >= 0) return false;
+    for (std::size_t i = 0; i < index; ++i) {
+        if (morphs[i].category == MorphCategory::FacsExpression && morphs[i].name == m.name) return false;
+    }
+    return true;
+}
+
+}  // namespace
 
 cysokl::i32 ArchetypePack::findMorph(ParamId id, MorphCategory category) const noexcept {
     for (std::size_t i = 0; i < morphDeltas.size(); ++i) {
@@ -33,6 +48,29 @@ cysokl::i32 ArchetypePack::findJoint(std::string_view name) const noexcept {
         if (joints[i].name == name) {
             return static_cast<cysokl::i32>(i);
         }
+    }
+    return -1;
+}
+
+std::string_view ArchetypePack::facsChannelName(cysokl::u32 channel) const noexcept {
+    if (channel < kArkitChannelCount) return arkitChannelName(channel);
+    cysokl::u32 next = kArkitChannelCount;
+    for (std::size_t i = 0; i < morphDeltas.size(); ++i) {
+        if (!isExtraFacsChannel(morphDeltas, i)) continue;
+        if (next == channel) return morphDeltas[i].name;
+        ++next;
+    }
+    return {};
+}
+
+cysokl::i32 ArchetypePack::findFacsChannel(std::string_view name) const noexcept {
+    const cysokl::i32 arkit = findArkitChannel(name);
+    if (arkit >= 0) return arkit;
+    cysokl::i32 next = static_cast<cysokl::i32>(kArkitChannelCount);
+    for (std::size_t i = 0; i < morphDeltas.size(); ++i) {
+        if (!isExtraFacsChannel(morphDeltas, i)) continue;
+        if (morphDeltas[i].name == name) return next;
+        ++next;
     }
     return -1;
 }
@@ -356,18 +394,20 @@ ArchetypePack buildCalibrationArchetypePack() {
     (void)bindSurfaceAnchor(pack.baseMesh, cyskalyr::Vec3{9.6f, 0.0f, 161.2f}, noseBridge);
     pack.surfaceAnchors.push_back(noseBridge);
 
-    // 6. Wrinkle mappings (FACS channel index -> 8 wrinkle regions)
-    pack.wrinkleMappings = {
-        {0u, 0u, 1.0f},  // browInnerUp -> forehead
-        {1u, 1u, 0.9f},  // browDownLeft -> glabella
-        {2u, 1u, 0.9f},  // browDownRight -> glabella
-        {3u, 2u, 1.0f},  // eyeSquintLeft -> crowFeetL
-        {4u, 3u, 1.0f},  // eyeSquintRight -> crowFeetR
-        {5u, 4u, 0.85f}, // mouthSmileLeft -> nasolabialL
-        {6u, 5u, 0.85f}, // mouthSmileRight -> nasolabialR
-        {7u, 6u, 0.8f},  // mouthPucker -> lips
-        {8u, 7u, 0.7f},  // jawOpen -> neck
+    // 6. Wrinkle mappings (facial channel -> wrinkle region)
+    const auto addWrinkle = [&](std::string_view channel, std::string_view region, float weight) {
+        pack.wrinkleMappings.push_back(WrinkleMapping{static_cast<cysokl::u32>(pack.findFacsChannel(channel)),
+                                                      static_cast<cysokl::u32>(findWrinkleRegion(region)), weight});
     };
+    addWrinkle("browInnerUp", "forehead", 1.0f);
+    addWrinkle("browDownLeft", "glabella", 0.9f);
+    addWrinkle("browDownRight", "glabella", 0.9f);
+    addWrinkle("eyeSquintLeft", "crowsFeetLeft", 1.0f);
+    addWrinkle("eyeSquintRight", "crowsFeetRight", 1.0f);
+    addWrinkle("mouthSmileLeft", "nasolabialLeft", 0.85f);
+    addWrinkle("mouthSmileRight", "nasolabialRight", 0.85f);
+    addWrinkle("mouthPucker", "lips", 0.8f);
+    addWrinkle("jawOpen", "neck", 0.7f);
 
     return pack;
 }
