@@ -1,0 +1,62 @@
+name: CyDNA
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+# Actions are pinned by commit SHA (the tag is in the comment): the jobs receive CYLIBS_READ_TOKEN,
+# which reads the private CySokl and CySkalyr. Pull requests from forks get no secrets and skip them.
+# CyDNA::KineBridge needs CyKine 0.4, which is not published yet: it is tested on the developer's machine.
+env:
+  CYSOKL_REF: a2a6c2db879d62883dbf362215f814ddb6dfc73e
+  CYSKALYR_REF: a1414a456c77c6c38cd94f8012d2d67cb36ef8bf
+
+jobs:
+  core:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-msvc, os: windows-2022, flags: '' }
+          - { name: linux-gcc, os: ubuntu-24.04, flags: '-DCMAKE_CXX_COMPILER=g++' }
+          - { name: linux-clang, os: ubuntu-24.04, flags: '-DCMAKE_CXX_COMPILER=clang++' }
+          - { name: linux-sanitizers, os: ubuntu-24.04, flags: '-DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS=-fsanitize=address,undefined' }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: CyDNA
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: MrMybal/CySokl
+          token: ${{ secrets.CYLIBS_READ_TOKEN }}
+          ref: ${{ env.CYSOKL_REF }}
+          path: CySokl
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: MrMybal/CySkalyr
+          token: ${{ secrets.CYLIBS_READ_TOKEN }}
+          ref: ${{ env.CYSKALYR_REF }}
+          path: CySkalyr
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - name: Install CySokl and CySkalyr
+        run: |
+          prefix="$PWD/deps"
+          for lib in CySokl CySkalyr; do
+            cmake -S "$lib" -B "build-$lib" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_INSTALL_PREFIX="$prefix" ${{ matrix.flags }}
+            cmake --build "build-$lib" --parallel
+            cmake --install "build-$lib"
+          done
+      - name: Build CyDNA::Core and its tests
+        run: |
+          cmake -S CyDNA -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/deps" -DCYDNA_BUILD_TESTS=ON -DCYDNA_WARNINGS_AS_ERRORS=ON ${{ matrix.flags }}
+          cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --parallel 4

@@ -1,0 +1,23 @@
+/build/
+/out/
+.vs/
+.vscode/
+.cache/
+*.user
+*.suo
+CMakeUserPresets.json
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.claude/
+.codex/
+.agents/
+
+# Window layout written by ImGui in the folder a tool is started from
+imgui.ini
+
+# Written by the tests and the tools
+*.cytrace
+*.tmp

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.cydnapack binary
+*.cydna binary
+*.glb binary
