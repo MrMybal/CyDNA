@@ -24,6 +24,7 @@
       "binaryDir": "${sourceDir}/build/windows-x64-tests",
       "cacheVariables": {
         "CYDNA_BUILD_TESTS": "ON",
+        "CYDNA_BUILD_TOOLS": "ON",
         "CYDNA_WARNINGS_AS_ERRORS": "ON",
         "CYDNA_REFERENCE_PACK_DIR": "${sourceDir}/../../CyCharStudio/assets/canonical"
       }
@@ -46,6 +47,7 @@
       "binaryDir": "${sourceDir}/build/portable-tests",
       "cacheVariables": {
         "CYDNA_BUILD_TESTS": "ON",
+        "CYDNA_BUILD_TOOLS": "ON",
         "CYDNA_WARNINGS_AS_ERRORS": "ON",
         "CYDNA_REFERENCE_PACK_DIR": "${sourceDir}/../../CyCharStudio/assets/canonical"
       }

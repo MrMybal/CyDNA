@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <utility>
 
 namespace cydna {
 
@@ -54,6 +55,49 @@ Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument&
                 outWeights[i] = 0.0f;
                 break;
         }
+    }
+    return Status::Ok;
+}
+
+Status computeMorphNormalDeltas(ArchetypePack& pack) {
+    Status st = pack.validate();
+    if (failed(st)) return st;
+    const CanonicalMesh& mesh = pack.baseMesh;
+    const std::size_t vCount = mesh.vertexCount();
+    if (mesh.seamGroups.empty()) {
+        st = buildSeamGroups(pack.baseMesh);
+        if (failed(st)) return st;
+    }
+
+    // Both sides of the difference come from the triangles, whatever way the normals of the pack were made.
+    std::vector<cyskalyr::Vec3> rest(vCount), moved(vCount), positions(vCount);
+    st = recomputeVertexNormals(mesh, mesh.positions, rest);
+    if (failed(st)) return st;
+    std::vector<cysokl::u8> listed(vCount);
+    constexpr float kVisible = 5.0e-4f;  // 0.03 degree
+    for (SparseMorphDelta& m : pack.morphDeltas) {
+        if (!m.normalDeltas.empty() || m.vertices.empty()) continue;
+        positions = mesh.positions;
+        for (std::size_t k = 0; k < m.vertices.size(); ++k) positions[m.vertices[k]] += m.positionDeltas[k];
+        st = recomputeVertexNormals(mesh, positions, moved);
+        if (failed(st)) return st;
+
+        std::fill(listed.begin(), listed.end(), cysokl::u8{0});
+        std::vector<cyskalyr::Vec3> deltas;
+        deltas.reserve(m.vertices.size());
+        for (cysokl::u32 v : m.vertices) {
+            // A vertex listed twice moves twice, but turns once.
+            deltas.push_back(listed[v] == 0u ? moved[v] - rest[v] : cyskalyr::Vec3::zero());
+            listed[v] = 1u;
+        }
+        for (cysokl::u32 v = 0; v < vCount; ++v) {
+            const cyskalyr::Vec3 d = moved[v] - rest[v];
+            if (listed[v] != 0u || cyskalyr::dot(d, d) <= kVisible * kVisible) continue;
+            m.vertices.push_back(v);
+            m.positionDeltas.push_back(cyskalyr::Vec3::zero());
+            deltas.push_back(d);
+        }
+        m.normalDeltas = std::move(deltas);
     }
     return Status::Ok;
 }
@@ -117,6 +161,9 @@ Status buildGpuMorphBuffer(const ArchetypePack& pack, GpuMorphBuffer& outBuffer)
 
     outBuffer.vertexCount = vCount;
     outBuffer.morphCount = mCount;
+    outBuffer.morphsWithoutNormals = static_cast<cysokl::u32>(
+        std::count_if(pack.morphDeltas.begin(), pack.morphDeltas.end(),
+                      [](const SparseMorphDelta& m) { return !m.vertices.empty() && m.normalDeltas.empty(); }));
     outBuffer.vertexRanges.resize(vCount);
     outBuffer.entries.resize(static_cast<std::size_t>(totalEntries));
 

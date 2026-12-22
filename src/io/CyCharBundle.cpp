@@ -252,12 +252,19 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
         accessors.push_back(GlbAccessor{bvIbm, 5126u, static_cast<cysokl::u32>(pack.joints.size()), "MAT4", false, {}, {}});
     }
 
-    // 3. FACS Morph Targets (POSITION deltas in glTF space)
-    std::vector<cysokl::u32> morphPosAccessors;
+    // 3. FACS Morph Targets (POSITION deltas in glTF space, and NORMAL deltas when the pack has them).
+    //    Readers expect the same attributes in every target: all of them get NORMAL, or none.
+    const auto isTarget = [](const SparseMorphDelta& m) {
+        return m.category == MorphCategory::FacsExpression || m.category == MorphCategory::FacsCorrective;
+    };
+    const bool hasTargetNormals = std::any_of(pack.morphDeltas.begin(), pack.morphDeltas.end(), [&](const SparseMorphDelta& m) {
+        return isTarget(m) && !m.normalDeltas.empty();
+    });
+    std::vector<cysokl::u32> morphPosAccessors, morphNrmAccessors;
     std::vector<std::string> morphNames;
     if (options.includeFacsMorphTargets) {
         for (const auto& m : pack.morphDeltas) {
-            if (m.category != MorphCategory::FacsExpression && m.category != MorphCategory::FacsCorrective) continue;
+            if (!isTarget(m)) continue;
             std::vector<cyskalyr::Vec3> dense(vCount, cyskalyr::Vec3::zero());
             cyskalyr::Vec3 dMin{0, 0, 0}, dMax{0, 0, 0};
             for (std::size_t k = 0; k < m.vertices.size(); ++k) {
@@ -274,6 +281,15 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
             morphPosAccessors.push_back(static_cast<cysokl::u32>(accessors.size()));
             accessors.push_back(GlbAccessor{bvM, 5126u, vCount, "VEC3", true, dMin, dMax});
             morphNames.push_back(m.name);
+            if (!hasTargetNormals) continue;
+            std::fill(dense.begin(), dense.end(), cyskalyr::Vec3::zero());
+            for (std::size_t k = 0; k < m.normalDeltas.size(); ++k) {
+                const cyskalyr::Vec3& d = m.normalDeltas[k];
+                dense[m.vertices[k]] += cyskalyr::Vec3{-d.y, d.z, d.x};
+            }
+            const cysokl::u32 bvN = addView(dense.data(), dense.size() * sizeof(cyskalyr::Vec3), 34962u);
+            morphNrmAccessors.push_back(static_cast<cysokl::u32>(accessors.size()));
+            accessors.push_back(GlbAccessor{bvN, 5126u, vCount, "VEC3", false, {}, {}});
         }
     }
 
@@ -381,7 +397,9 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
             js << ",\"targets\":[";
             for (std::size_t m = 0; m < morphPosAccessors.size(); ++m) {
                 if (m > 0) js << ",";
-                js << "{\"POSITION\":" << morphPosAccessors[m] << "}";
+                js << "{\"POSITION\":" << morphPosAccessors[m];
+                if (hasTargetNormals) js << ",\"NORMAL\":" << morphNrmAccessors[m];
+                js << "}";
             }
             js << "]";
         }

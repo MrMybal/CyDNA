@@ -30,7 +30,7 @@ struct SparseMorphDelta {
     MorphCategory category = MorphCategory::AnatomicalSlider;
     std::vector<cysokl::u32> vertices;
     std::vector<cyskalyr::Vec3> positionDeltas;
-    std::vector<cyskalyr::Vec3> normalDeltas;  // optional (empty or same size as vertices)
+    std::vector<cyskalyr::Vec3> normalDeltas;  // empty or same size as vertices; see computeMorphNormalDeltas()
 };
 
 struct SkinInfluence8 {

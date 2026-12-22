@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/model/ArchetypePack.h"
 
+#include "cydna/deform/MorphEvaluator.h"
 #include "cydna/deform/SurfaceAttachment.h"
 #include "cydna/model/FacialChannels.h"
 
@@ -425,6 +426,7 @@ ArchetypePack buildCalibrationArchetypePack() {
     addWrinkle("mouthPucker", "lips", 0.8f);
     addWrinkle("jawOpen", "neck", 0.7f);
 
+    (void)computeMorphNormalDeltas(pack);
     return pack;
 }
 

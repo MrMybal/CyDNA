@@ -45,6 +45,10 @@ feet at `z = 0`.
 - Expressions (`FacsExpression`) take the ARKit names (`jawOpen`, `eyeBlinkLeft`...) when they mean the same
   thing: facial capture and wrinkles find them by name.
 
+- Give each morph its normal deltas: the change of the unit normal for a weight of 1. Without them, the shader
+  lights the moved surface as if it were at rest. In C++, call `computeMorphNormalDeltas(pack)` once the pack is
+  complete. With another language, let `cydna-pack` do it (below).
+
 **Skeleton**
 - A parent comes before its children. `restLocalRotation` is relative to the parent.
 - `jointRegressor` places a joint from the vertices around it, so that it follows the morphs:
@@ -59,6 +63,20 @@ feet at `z = 0`.
   `arkitChannelName()`, then the other expressions of the pack.
 
 `ArchetypePack::validate()` refuses a pack that breaks a rule that can be checked. Saving and loading call it.
+
+## Check and complete a file
+
+`cydna-pack` is built with `CYDNA_BUILD_TOOLS`, which the test presets turn on.
+
+```powershell
+cydna-pack my.cydnapack                    # checks the pack and tells what it holds
+cydna-pack my.cydnapack my_new.cydnapack   # also adds the normals of the morphs that have none
+```
+
+The normals make a pack about 60 % larger. `evaluateMorphsCpu()`, `CyDnaMorphEval.slang` and the expressions of an
+exported GLB use them; `evaluateCharacter()` computes the exact normals from the triangles. They are an
+approximation: on the MHR body, with 40 morphs at once and the mouth open, 0.9 degree off on average instead of
+4.4, but still wrong in tight folds such as the corners of the lips.
 
 ## The file, version 1
 

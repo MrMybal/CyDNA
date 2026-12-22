@@ -14,6 +14,7 @@ include(CMakePackageConfigHelpers)
 option(CYDNA_DETERMINISTIC "Strict IEEE-754 floating point (/fp:strict, -ffp-contract=off)" ON)
 option(CYDNA_ENABLE_CYKINE "Build optional CyDNA::KineBridge on CyKine 0.4+" OFF)
 option(CYDNA_BUILD_TESTS "Build CyDNA contract and regression tests" OFF)
+option(CYDNA_BUILD_TOOLS "Build cydna-pack, which checks and completes .cydnapack files" OFF)
 option(CYDNA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 set(CYDNA_REFERENCE_PACK_DIR "" CACHE PATH "Optional folder of real .cydnapack files: each one becomes a test")
 
@@ -170,6 +171,17 @@ install(FILES
 )
 
 # ---------------------------------------------------------------------------
+# Tools
+# ---------------------------------------------------------------------------
+if(CYDNA_BUILD_TOOLS)
+    add_executable(CyDNAPackTool tools/cydna_pack.cpp)
+    set_target_properties(CyDNAPackTool PROPERTIES OUTPUT_NAME cydna-pack)
+    target_link_libraries(CyDNAPackTool PRIVATE CyDNA::Core)
+    cydna_apply_compiler_flags(CyDNAPackTool)
+    cydna_copy_runtime_dlls(CyDNAPackTool)
+endif()
+
+# ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
 if(CYDNA_BUILD_TESTS)
@@ -192,6 +204,7 @@ if(CYDNA_BUILD_TESTS)
     cydna_add_test(cydna_test_morph_rig tests/test_morph_and_rig.cpp)
     cydna_add_test(cydna_test_eyes tests/test_eyes.cpp)
     cydna_add_test(cydna_test_normals tests/test_normals.cpp)
+    cydna_add_test(cydna_test_morph_normals tests/test_morph_normals.cpp)
     cydna_add_test(cydna_test_rbf tests/test_rbf.cpp)
     cydna_add_test(cydna_test_garment_speed tests/test_garment_speed.cpp)
     cydna_add_test(cydna_test_validation tests/test_validation.cpp)

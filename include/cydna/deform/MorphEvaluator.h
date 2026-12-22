@@ -18,6 +18,7 @@ struct GpuMorphBuffer {
     cysokl::u32 morphCount = 0u;
     std::vector<gpu::GpuDnaVertexRange> vertexRanges;  // size == vertexCount
     std::vector<gpu::GpuDnaMorphEntry> entries;        // flattened sparse deltas grouped by vertex
+    cysokl::u32 morphsWithoutNormals = 0u;             // > 0: see computeMorphNormalDeltas()
 };
 
 /// Evaluates the weight vector matching `pack.morphDeltas` from a `DnaDocument`
@@ -27,9 +28,15 @@ struct GpuMorphBuffer {
 Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument& doc,
                                    std::span<float> outWeights) noexcept;
 
+/// Gives normal deltas to the morphs that have none, so that evaluateMorphsCpu() and CyDnaMorphEval.slang
+/// light the moved surface and not the surface at rest. Call it once, when the pack is made. A morph also
+/// turns the normals next to the vertices it moves: these are added to its list, with no displacement.
+Status computeMorphNormalDeltas(ArchetypePack& pack);
+
 /// Evaluates morphed rest positions (and optionally normals) on CPU:
 ///   outPositions = base + sum_i (weights[i] * deltaPos_i)
-/// Zero allocation.
+/// The normals only follow the morphs that have normal deltas; recomputeVertexNormals() gives the exact
+/// ones. Zero allocation.
 Status evaluateMorphsCpu(const ArchetypePack& pack, std::span<const float> weights,
                          std::span<cyskalyr::Vec3> outPositions, std::span<cyskalyr::Vec3> outNormals = {},
                          float minWeight = 1.0e-5f) noexcept;
