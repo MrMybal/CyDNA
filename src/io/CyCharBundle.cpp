@@ -47,6 +47,26 @@ cyskalyr::Vec3 toGltfDelta(const cyskalyr::Vec3& d) noexcept {
     return cyskalyr::Vec3{-d.y * 0.01f, d.z * 0.01f, d.x * 0.01f};
 }
 
+/// The change of axes is a reflection: the axis of a rotation is converted like a direction, and its
+/// angle changes sign.
+cyskalyr::Quat toGltfRotation(const cyskalyr::Quat& q) noexcept {
+    return cyskalyr::Quat{q.y, -q.z, -q.x, q.w};
+}
+
+/// The same transform between glTF frames, as a column-major MAT4.
+std::array<float, 16> toGltfMatrix(const cyskalyr::Mat3x4& m) noexcept {
+    const cyskalyr::Vec4 rows[3] = {m.r1 * -1.0f, m.r2, m.r0};
+    std::array<float, 16> out{};
+    for (std::size_t r = 0; r < 3u; ++r) {
+        out[0u + r] = -rows[r].y;
+        out[4u + r] = rows[r].z;
+        out[8u + r] = rows[r].x;
+        out[12u + r] = rows[r].w * 0.01f;
+    }
+    out[15] = 1.0f;
+    return out;
+}
+
 void appendBytes(std::vector<cysokl::u8>& buf, const void* data, std::size_t size) {
     const auto* p = static_cast<const cysokl::u8*>(data);
     buf.insert(buf.end(), p, p + size);
@@ -172,7 +192,8 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
 
     // 2. Skinning attributes (JOINTS_0 / WEIGHTS_0 and optional JOINTS_1 / WEIGHTS_1)
     const bool hasSkin = !pack.joints.empty() && pack.skinWeights.size() == vCount &&
-                         rig.modelBindPose.size() == pack.joints.size();
+                         rig.localBindPose.size() == pack.joints.size() &&
+                         rig.inverseBindMatrices.size() == pack.joints.size();
     cysokl::u32 accJ0 = 0, accW0 = 0, accJ1 = 0, accW1 = 0, accIbm = 0;
     bool hasSkin1 = false;
     if (hasSkin) {
@@ -208,11 +229,10 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
             accessors.push_back(GlbAccessor{bvW1, 5126u, vCount, "VEC4", false, {}, {}});
         }
 
-        // Inverse bind matrices in glTF column-major MAT4 (pure translation in glTF frame for rest pose)
+        // Inverse bind matrices
         std::vector<std::array<float, 16>> ibms(pack.joints.size());
         for (std::size_t j = 0; j < pack.joints.size(); ++j) {
-            const cyskalyr::Vec3 t = toGltfPos(rig.modelBindPose[j].translation);
-            ibms[j] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -t.x, -t.y, -t.z, 1};
+            ibms[j] = toGltfMatrix(rig.inverseBindMatrices[j]);
         }
         const cysokl::u32 bvIbm = addView(ibms.data(), ibms.size() * 64u, 0u);
         accIbm = static_cast<cysokl::u32>(accessors.size());
@@ -307,15 +327,11 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
             }
         }
         for (std::size_t j = 0; j < pack.joints.size(); ++j) {
-            const cyskalyr::Vec3 pGltf = toGltfPos(rig.modelBindPose[j].translation);
-            cyskalyr::Vec3 localT = pGltf;
-            if (pack.joints[j].parent >= 0) {
-                const cyskalyr::Vec3 parentGltf =
-                    toGltfPos(rig.modelBindPose[static_cast<std::size_t>(pack.joints[j].parent)].translation);
-                localT = pGltf - parentGltf;
-            }
+            const cyskalyr::Vec3 localT = toGltfPos(rig.localBindPose[j].translation);
+            const cyskalyr::Quat localR = toGltfRotation(rig.localBindPose[j].rotation);
             js << ",{\"name\":\"" << jsonEscape(pack.joints[j].name) << "\",\"translation\":[" << localT.x << ","
-               << localT.y << "," << localT.z << "]";
+               << localT.y << "," << localT.z << "],\"rotation\":[" << localR.x << "," << localR.y << "," << localR.z
+               << "," << localR.w << "]";
             if (!children[j].empty()) {
                 js << ",\"children\":[";
                 for (std::size_t c = 0; c < children[j].size(); ++c) {
