@@ -73,6 +73,7 @@ add_library(CyDNACore STATIC
     src/deform/JointRegressor.cpp
     src/deform/SurfaceAttachment.cpp
     src/deform/RbfTransfer.cpp
+    src/deform/TriangleBvh.cpp
     src/io/DnaCodec.cpp
     src/io/CyCharBundle.cpp
     src/cook/CrowdGenerator.cpp
@@ -184,6 +185,7 @@ if(CYDNA_BUILD_TESTS)
     cydna_add_test(cydna_test_morph_rig tests/test_morph_and_rig.cpp)
     cydna_add_test(cydna_test_normals tests/test_normals.cpp)
     cydna_add_test(cydna_test_rbf tests/test_rbf.cpp)
+    cydna_add_test(cydna_test_garment_speed tests/test_garment_speed.cpp)
     cydna_add_test(cydna_test_validation tests/test_validation.cpp)
     cydna_add_test(cydna_test_cychar_export tests/test_cychar_export.cpp)
     cydna_add_test(cydna_test_glb_skeleton tests/test_glb_skeleton.cpp)

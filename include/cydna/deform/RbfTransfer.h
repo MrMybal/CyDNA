@@ -52,7 +52,8 @@ private:
 };
 
 /// Pushes any garment vertices that penetrated inside `bodyMesh` back outside along the closest
-/// surface normal plus `options.marginCm`.
+/// surface normal plus `options.marginCm`. Give all the vertices in one call: the search structure is
+/// built once per call (about 0.1 s for a body of 400 000 triangles).
 Status pushOutsideSurface(const CanonicalMesh& bodyTopology, std::span<const cyskalyr::Vec3> bodyPositions,
                           std::span<const cyskalyr::Vec3> bodyNormals, std::span<cyskalyr::Vec3> assetPositions,
                           const PushOutsideOptions& options = {}) noexcept;

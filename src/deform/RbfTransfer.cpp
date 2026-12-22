@@ -2,9 +2,12 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/deform/RbfTransfer.h"
 
+#include "TriangleBvh.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <new>
 #include <utility>
 
 namespace cydna {
@@ -72,75 +75,6 @@ bool solveDenseLinear3(std::vector<double>& a, std::vector<double>& bx, std::vec
         bz[i] = sz * invDiag;
     }
     return true;
-}
-
-/// Closest point on triangle (a, b, c) with barycentric weights (w0, w1, w2).
-cyskalyr::Vec3 closestPointOnTriangle(const cyskalyr::Vec3& p, const cyskalyr::Vec3& a, const cyskalyr::Vec3& b,
-                                      const cyskalyr::Vec3& c, float& w0, float& w1, float& w2) noexcept {
-    const cyskalyr::Vec3 ab = b - a;
-    const cyskalyr::Vec3 ac = c - a;
-    const cyskalyr::Vec3 ap = p - a;
-    const float d1 = cyskalyr::dot(ab, ap);
-    const float d2 = cyskalyr::dot(ac, ap);
-    if (d1 <= 0.0f && d2 <= 0.0f) {
-        w0 = 1.0f;
-        w1 = 0.0f;
-        w2 = 0.0f;
-        return a;
-    }
-
-    const cyskalyr::Vec3 bp = p - b;
-    const float d3 = cyskalyr::dot(ab, bp);
-    const float d4 = cyskalyr::dot(ac, bp);
-    if (d3 >= 0.0f && d4 <= d3) {
-        w0 = 0.0f;
-        w1 = 1.0f;
-        w2 = 0.0f;
-        return b;
-    }
-
-    const float vc = d1 * d4 - d3 * d2;
-    if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
-        const float v = d1 / (d1 - d3);
-        w0 = 1.0f - v;
-        w1 = v;
-        w2 = 0.0f;
-        return a + ab * v;
-    }
-
-    const cyskalyr::Vec3 cp = p - c;
-    const float d5 = cyskalyr::dot(ab, cp);
-    const float d6 = cyskalyr::dot(ac, cp);
-    if (d6 >= 0.0f && d5 <= d6) {
-        w0 = 0.0f;
-        w1 = 0.0f;
-        w2 = 1.0f;
-        return c;
-    }
-
-    const float vb = d5 * d2 - d1 * d6;
-    if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
-        const float w = d2 / (d2 - d6);
-        w0 = 1.0f - w;
-        w1 = 0.0f;
-        w2 = w;
-        return a + ac * w;
-    }
-
-    const float va = d3 * d6 - d5 * d4;
-    if (va <= 0.0f && (d4 - d3) >= 0.0f && (d5 - d6) >= 0.0f) {
-        const float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        w0 = 0.0f;
-        w1 = 1.0f - w;
-        w2 = w;
-        return b + (c - b) * w;
-    }
-
-    const float denom = 1.0f / (va + vb + vc);
-    w1 = vb * denom;
-    w2 = vc * denom;
-    w0 = 1.0f - w1 - w2;
-    return a + ab * w1 + ac * w2;
 }
 
 }  // namespace
@@ -271,36 +205,25 @@ Status pushOutsideSurface(const CanonicalMesh& bodyTopology, std::span<const cys
     if (bodyPositions.size() != bodyTopology.vertexCount() || bodyNormals.size() != bodyTopology.vertexCount()) {
         return Status::InvalidArgument;
     }
+    TriangleBvh bvh;
+    try {
+        const Status st = bvh.build(bodyPositions, bodyTopology.indices, assetPositions.size());
+        if (failed(st)) return st;
+    } catch (const std::bad_alloc&) {
+        return Status::OutOfMemory;
+    }
+
     const float maxSearchSq = options.maxSearchCm * options.maxSearchCm;
-    const std::size_t triCount = bodyTopology.triangleCount();
-
     for (auto& pt : assetPositions) {
-        float bestDistSq = maxSearchSq;
-        cyskalyr::Vec3 bestClosest{};
-        cyskalyr::Vec3 bestNormal = cyskalyr::Vec3::up();
-        bool found = false;
-
-        for (std::size_t t = 0; t < triCount; ++t) {
-            const cysokl::u32 i0 = bodyTopology.indices[t * 3u + 0u];
-            const cysokl::u32 i1 = bodyTopology.indices[t * 3u + 1u];
-            const cysokl::u32 i2 = bodyTopology.indices[t * 3u + 2u];
-            float w0 = 0, w1 = 0, w2 = 0;
-            const cyskalyr::Vec3 q =
-                closestPointOnTriangle(pt, bodyPositions[i0], bodyPositions[i1], bodyPositions[i2], w0, w1, w2);
-            const cyskalyr::Vec3 d = pt - q;
-            const float d2 = cyskalyr::dot(d, d);
-            if (d2 < bestDistSq) {
-                bestDistSq = d2;
-                bestClosest = q;
-                bestNormal = safeNormalize(bodyNormals[i0] * w0 + bodyNormals[i1] * w1 + bodyNormals[i2] * w2);
-                found = true;
-            }
-        }
-        if (found) {
-            const float signedDist = cyskalyr::dot(pt - bestClosest, bestNormal);
-            if (signedDist < options.marginCm) {
-                pt = bestClosest + bestNormal * options.marginCm;
-            }
+        TriangleBvh::Hit hit;
+        if (!bvh.closest(pt, maxSearchSq, hit)) continue;
+        const cysokl::u32* corner = &bodyTopology.indices[hit.triangle * std::size_t{3}];
+        const cyskalyr::Vec3 normal =
+            safeNormalize(bodyNormals[corner[0]] * hit.weights[0] + bodyNormals[corner[1]] * hit.weights[1] +
+                          bodyNormals[corner[2]] * hit.weights[2]);
+        const float signedDist = cyskalyr::dot(pt - hit.point, normal);
+        if (signedDist < options.marginCm) {
+            pt = hit.point + normal * options.marginCm;
         }
     }
     return Status::Ok;
@@ -316,41 +239,22 @@ Status transferSkinWeightsBarycentric(const CanonicalMesh& bodyTopology,
         return Status::InvalidArgument;
     }
 
-    const std::size_t triCount = bodyTopology.triangleCount();
+    TriangleBvh bvh;
+    const Status st = bvh.build(bodyPositions, bodyTopology.indices, assetPositions.size());
+    if (failed(st)) return st;
     outAssetSkin.resize(assetPositions.size());
 
     for (std::size_t a = 0; a < assetPositions.size(); ++a) {
-        const cyskalyr::Vec3& pt = assetPositions[a];
-        float bestDistSq = std::numeric_limits<float>::infinity();
-        cysokl::u32 bestTri = 0u;
-        float bw0 = 1.0f, bw1 = 0.0f, bw2 = 0.0f;
+        TriangleBvh::Hit hit;
+        (void)bvh.closest(assetPositions[a], std::numeric_limits<float>::infinity(), hit);
 
-        for (std::size_t t = 0; t < triCount; ++t) {
-            const cysokl::u32 i0 = bodyTopology.indices[t * 3u + 0u];
-            const cysokl::u32 i1 = bodyTopology.indices[t * 3u + 1u];
-            const cysokl::u32 i2 = bodyTopology.indices[t * 3u + 2u];
-            float w0 = 0, w1 = 0, w2 = 0;
-            const cyskalyr::Vec3 q =
-                closestPointOnTriangle(pt, bodyPositions[i0], bodyPositions[i1], bodyPositions[i2], w0, w1, w2);
-            const cyskalyr::Vec3 d = pt - q;
-            const float d2 = cyskalyr::dot(d, d);
-            if (d2 < bestDistSq) {
-                bestDistSq = d2;
-                bestTri = static_cast<cysokl::u32>(t);
-                bw0 = w0;
-                bw1 = w1;
-                bw2 = w2;
-            }
-        }
-
-        // Accumulate up to 24 influences from the 3 vertices of bestTri.
+        // Accumulate up to 24 influences from the 3 vertices of the closest triangle.
         std::array<std::pair<cysokl::u16, float>, 24> accum{};
         std::size_t accumCount = 0u;
-        const cysokl::u32 verts[3] = {bodyTopology.indices[bestTri * 3u + 0u], bodyTopology.indices[bestTri * 3u + 1u],
-                                      bodyTopology.indices[bestTri * 3u + 2u]};
-        const float bws[3] = {bw0, bw1, bw2};
+        const cysokl::u32* verts = &bodyTopology.indices[hit.triangle * std::size_t{3}];
+        const std::array<float, 3>& bws = hit.weights;
 
-        for (int corner = 0; corner < 3; ++corner) {
+        for (std::size_t corner = 0; corner < 3u; ++corner) {
             if (bws[corner] <= 0.0f) continue;
             const auto& sw = bodySkin[verts[corner]];
             for (std::size_t k = 0; k < 8u; ++k) {
