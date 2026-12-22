@@ -147,6 +147,8 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
     if (vCount == 0u || morphedPositions.size() != vCount || morphedNormals.size() != vCount) {
         return Status::InvalidArgument;
     }
+    const Status stPack = pack.validate();
+    if (failed(stPack)) return stPack;
 
     std::vector<cysokl::u8> bin;
     std::vector<GlbBufferView> views;

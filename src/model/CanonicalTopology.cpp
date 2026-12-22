@@ -10,14 +10,6 @@ namespace cydna {
 
 namespace {
 
-bool isFiniteVec3(const cyskalyr::Vec3& v) noexcept {
-    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-
-bool isFiniteVec2(const cyskalyr::Vec2& v) noexcept {
-    return std::isfinite(v.x) && std::isfinite(v.y);
-}
-
 void appendSphere(CanonicalMesh& mesh, const cyskalyr::Vec3& center, const cyskalyr::Vec3& radii,
                   cysokl::u32 stacks, cysokl::u32 slices, CanonicalPart part, CanonicalUvTile tile) {
     const cysokl::u32 baseVertex = mesh.vertexCount();
@@ -102,7 +94,8 @@ Status CanonicalMesh::validate() const noexcept {
         return Status::InvalidArgument;
     }
     for (std::size_t i = 0; i < n; ++i) {
-        if (!isFiniteVec3(positions[i]) || !isFiniteVec3(normals[i]) || !isFiniteVec2(uvs[i])) {
+        if (!isFinite(positions[i]) || !isFinite(normals[i]) || !isFinite(uvs[i].x) || !isFinite(uvs[i].y) ||
+            vertexParts[i] > CanonicalPart::Eyebrows || vertexTiles[i] > CanonicalUvTile::Tile1004_Mouth) {
             return Status::CorruptData;
         }
     }
@@ -126,7 +119,7 @@ Status buildSeamGroups(CanonicalMesh& mesh, float maxAngleDegrees) {
         return Status::InvalidArgument;
     }
     for (cysokl::u32 v = 0; v < count; ++v) {
-        if (!isFiniteVec3(mesh.positions[v]) || !isFiniteVec3(mesh.normals[v])) return Status::CorruptData;
+        if (!isFinite(mesh.positions[v]) || !isFinite(mesh.normals[v])) return Status::CorruptData;
     }
 
     // The first vertex of each group is filed in a cell of a grid. A vertex joins the lowest one that

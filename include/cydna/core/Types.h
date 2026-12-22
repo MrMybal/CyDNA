@@ -12,12 +12,19 @@
 #include <cyskalyr/linear/Vec4.h>
 #include <cysokl/types/Primitives.h>
 
+#include <cmath>
+
 namespace cydna {
 
 inline constexpr float kPi = 3.14159265358979323846f;
 inline constexpr float kLengthEpsilon = 1.0e-4f;  // cm (1e-6 m)
 inline constexpr float kUnitEpsilon = 1.0e-6f;
 inline constexpr cyskalyr::Vec3 kNormalizeFallback{0.0f, 0.0f, 1.0f};
+
+inline bool isFinite(float v) noexcept { return std::isfinite(v); }
+inline bool isFinite(const cyskalyr::Vec3& v) noexcept {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
 
 inline cyskalyr::Vec3 safeNormalize(const cyskalyr::Vec3& v,
                                     const cyskalyr::Vec3& fallback = kNormalizeFallback) noexcept {

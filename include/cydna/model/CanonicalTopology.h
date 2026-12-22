@@ -46,7 +46,7 @@ struct CanonicalMesh {
     cysokl::u32 vertexCount() const noexcept { return static_cast<cysokl::u32>(positions.size()); }
     cysokl::u32 triangleCount() const noexcept { return static_cast<cysokl::u32>(indices.size() / 3u); }
 
-    /// Validates internal array lengths, triangle bounds, and finite coordinates.
+    /// Validates array lengths, triangle bounds, finite coordinates, parts and tiles.
     Status validate() const noexcept;
     /// Deterministic structural hash of topology (vertex count, triangle connectivity, parts, tiles).
     cysokl::u64 topologyHash() const noexcept;

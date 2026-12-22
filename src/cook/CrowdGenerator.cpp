@@ -88,6 +88,10 @@ Status generateCrowdDna(const ArchetypePack& pack, cysokl::u32 count, const Crow
         doc.eyes.pupilScale = rng.range(0.25f, 0.38f);
         doc.eyes.limbalRing = rng.range(0.25f, 0.70f);
 
+        if (failed(doc.validate())) {  // rules that are not finite numbers
+            outDocs.clear();
+            return Status::InvalidArgument;
+        }
         outDocs.push_back(std::move(doc));
     }
     return Status::Ok;

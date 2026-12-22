@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/model/DnaDocument.h"
 
-#include <cmath>
+#include "cydna/core/Types.h"
 
 namespace cydna {
 
@@ -65,29 +65,34 @@ Status DnaDocument::validate() const noexcept {
     if (topologyVersion == 0u) {
         return Status::InvalidArgument;
     }
-    const auto checkList = [](const std::vector<NamedWeight>& list) {
-        for (const auto& w : list) {
-            if (!std::isfinite(w.value)) {
-                return false;
-            }
-        }
-        return true;
-    };
-    if (!checkList(styleWeights) || !checkList(anatomicalSliders) || !checkList(asymmetrySliders)) {
+    if (rigProfile > RigTargetProfile::Humanoid || skin.styleMode > RenderStyleMode::CustomBlend) {
         return Status::CorruptData;
     }
-    for (float v : bodyIdentityPca) {
-        if (!std::isfinite(v)) return Status::CorruptData;
+    for (const auto* list : {&styleWeights, &anatomicalSliders, &asymmetrySliders}) {
+        for (const auto& w : *list) {
+            if (!isFinite(w.value)) return Status::CorruptData;
+        }
     }
-    for (float v : faceIdentityPca) {
-        if (!std::isfinite(v)) return Status::CorruptData;
+    for (const auto* list : {&bodyIdentityPca, &faceIdentityPca}) {
+        for (float v : *list) {
+            if (!isFinite(v)) return Status::CorruptData;
+        }
     }
     for (const auto& m : pinnedMeasurements) {
-        if (!std::isfinite(m.targetCm) || m.targetCm < 0.0f) return Status::CorruptData;
+        if (!isFinite(m.targetCm) || m.targetCm < 0.0f) return Status::CorruptData;
     }
-    if (!std::isfinite(skin.melanin) || !std::isfinite(skin.hemoglobin) || !std::isfinite(skin.age) ||
-        !std::isfinite(eyes.corneaIor)) {
-        return Status::CorruptData;
+    for (float v : {skin.stylizeBlend, skin.melanin, skin.hemoglobin, skin.age, skin.freckles, skin.poreScale,
+                    skin.poreDepth, skin.oilinessTZone, skin.subsurfaceWeight, skin.brushVariation, skin.cheekBlush,
+                    skin.specularSoftness, eyes.limbalRing, eyes.pupilScale, eyes.corneaIor, eyes.scleraVeins}) {
+        if (!isFinite(v)) return Status::CorruptData;
+    }
+    for (const cyskalyr::Vec3& c : {skin.baseTone, skin.warmSssTint, skin.aoTint, eyes.irisPrimary, eyes.irisSecondary}) {
+        if (!isFinite(c)) return Status::CorruptData;
+    }
+    for (const auto& a : attachments) {
+        if (a.slot > AttachmentSlot::Accessory || !isFinite(a.primaryColor) || !isFinite(a.accentColor)) {
+            return Status::CorruptData;
+        }
     }
     return Status::Ok;
 }

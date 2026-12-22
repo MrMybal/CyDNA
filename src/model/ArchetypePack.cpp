@@ -52,6 +52,14 @@ cysokl::i32 ArchetypePack::findJoint(std::string_view name) const noexcept {
     return -1;
 }
 
+cysokl::u32 ArchetypePack::facsChannelCount() const noexcept {
+    cysokl::u32 count = kArkitChannelCount;
+    for (std::size_t i = 0; i < morphDeltas.size(); ++i) {
+        if (isExtraFacsChannel(morphDeltas, i)) ++count;
+    }
+    return count;
+}
+
 std::string_view ArchetypePack::facsChannelName(cysokl::u32 channel) const noexcept {
     if (channel < kArkitChannelCount) return arkitChannelName(channel);
     cysokl::u32 next = kArkitChannelCount;
@@ -82,18 +90,18 @@ Status ArchetypePack::validate() const noexcept {
     }
     const cysokl::u32 vCount = baseMesh.vertexCount();
     const cysokl::u32 jCount = static_cast<cysokl::u32>(joints.size());
+    const auto areVertices = [vCount](const std::vector<cysokl::u32>& list) {
+        return std::all_of(list.begin(), list.end(), [vCount](cysokl::u32 v) { return v < vCount; });
+    };
+    const auto areFinite = [](const auto& list) {
+        return std::all_of(list.begin(), list.end(), [](const auto& x) { return isFinite(x); });
+    };
 
     for (const auto& m : morphDeltas) {
-        if (m.vertices.size() != m.positionDeltas.size()) {
+        if (m.category > MorphCategory::FacsCorrective || m.vertices.size() != m.positionDeltas.size() ||
+            (!m.normalDeltas.empty() && m.normalDeltas.size() != m.vertices.size()) || !areVertices(m.vertices) ||
+            !areFinite(m.positionDeltas) || !areFinite(m.normalDeltas)) {
             return Status::CorruptData;
-        }
-        if (!m.normalDeltas.empty() && m.normalDeltas.size() != m.vertices.size()) {
-            return Status::CorruptData;
-        }
-        for (cysokl::u32 v : m.vertices) {
-            if (v >= vCount) {
-                return Status::CorruptData;
-            }
         }
     }
 
@@ -102,44 +110,52 @@ Status ArchetypePack::validate() const noexcept {
         if (p >= static_cast<cysokl::i32>(i) || p < -1) {
             return Status::CorruptData;  // must be topologically sorted (parent < child)
         }
+        const cyskalyr::Quat& q = joints[i].restLocalRotation;
+        const float lengthSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        if (!isFinite(lengthSq) || lengthSq < kUnitEpsilon) {
+            return Status::CorruptData;
+        }
     }
 
     for (const auto& row : jointRegressor) {
-        if (row.jointIndex >= jCount || row.vertices.size() != row.weights.size()) {
+        if (row.jointIndex >= jCount || row.vertices.size() != row.weights.size() || !isFinite(row.offset) ||
+            !areVertices(row.vertices) || !areFinite(row.weights)) {
             return Status::CorruptData;
         }
-        for (cysokl::u32 v : row.vertices) {
-            if (v >= vCount) {
+    }
+
+    // The joints of unused influences count too: they are written to the GPU stream and to the GLB.
+    if (!skinWeights.empty() && skinWeights.size() != vCount) {
+        return Status::CorruptData;
+    }
+    for (const auto& sw : skinWeights) {
+        for (std::size_t k = 0; k < sw.joints.size(); ++k) {
+            if (sw.joints[k] >= jCount || !isFinite(sw.weights[k]) || sw.weights[k] < 0.0f) {
                 return Status::CorruptData;
             }
         }
     }
 
-    if (!skinWeights.empty() && skinWeights.size() != vCount) {
-        return Status::CorruptData;
-    }
-
     for (const auto& orbit : eyeOrbits) {
-        if (orbit.eyeJointIndex >= jCount) {
+        if (orbit.eyeJointIndex >= jCount || !isFinite(orbit.minClearanceCm) ||
+            (orbit.eyePart != CanonicalPart::EyeLeft && orbit.eyePart != CanonicalPart::EyeRight) ||
+            !areVertices(orbit.upperLidVertices) || !areVertices(orbit.lowerLidVertices)) {
             return Status::CorruptData;
-        }
-        for (cysokl::u32 v : orbit.upperLidVertices) {
-            if (v >= vCount) return Status::CorruptData;
-        }
-        for (cysokl::u32 v : orbit.lowerLidVertices) {
-            if (v >= vCount) return Status::CorruptData;
         }
     }
 
     const cysokl::u32 triCount = baseMesh.triangleCount();
     for (const auto& anchor : surfaceAnchors) {
-        if (anchor.triangleIndex >= triCount) {
+        if (anchor.triangleIndex >= triCount || !isFinite(anchor.u) || !isFinite(anchor.v) ||
+            !isFinite(anchor.normalOffsetCm)) {
             return Status::CorruptData;
         }
     }
 
+    // CyDnaWrinkleEval.slang reads the buffer of channels without checking the number.
+    const cysokl::u32 channelCount = wrinkleMappings.empty() ? 0u : facsChannelCount();
     for (const auto& wm : wrinkleMappings) {
-        if (wm.wrinkleRegion >= 8u) {
+        if (wm.facsChannel >= channelCount || wm.wrinkleRegion >= 8u || !isFinite(wm.weight)) {
             return Status::CorruptData;
         }
     }

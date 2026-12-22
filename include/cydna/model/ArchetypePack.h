@@ -96,12 +96,16 @@ struct ArchetypePack {
     cysokl::i32 findMorphByName(std::string_view name) const noexcept;
     cysokl::i32 findJoint(std::string_view name) const noexcept;
 
-    /// Name of a facial channel: the 52 ARKit names, then the FacsExpression morphs that have another
-    /// name, in the order of `morphDeltas`. Empty past the last one.
+    /// Facial channels are the 52 ARKit names, then the FacsExpression morphs that have another name, in the
+    /// order of `morphDeltas`. This is the size of the channel buffer read by CyDnaWrinkleEval.slang.
+    cysokl::u32 facsChannelCount() const noexcept;
+    /// Name of a facial channel, empty past the last one.
     std::string_view facsChannelName(cysokl::u32 channel) const noexcept;
     /// Index of a facial channel, -1 when the pack has none of that name.
     cysokl::i32 findFacsChannel(std::string_view name) const noexcept;
 
+    /// Checks everything the evaluators, the exporters and the GPU rely on: sizes, indices of vertices,
+    /// joints, triangles and channels, numbers that are finite, enumerations. CorruptData otherwise.
     Status validate() const noexcept;
 };
 
