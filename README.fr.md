@@ -18,7 +18,11 @@ Bibliothèque C++20 et Slang de personnages paramétriques unifiés (**réaliste
 ## Compilation et tests
 
 ```powershell
-cmake --preset windows-x64-tests -DCYDNA_SLANG_DIR="../../Shaderixel/external/slang"
+cmake --preset windows-x64-tests
 cmake --build --preset windows-x64-tests
 ctest --preset windows-x64-tests
 ```
+
+Les tests compilent les shaders quand `slangc` est trouvé : donnez à la variable d'environnement `SLANG_DIR` le dossier
+du SDK Slang (celui qui contient `bin`), ou ajoutez `-DCYDNA_SLANG_DIR=<dossier>` à la première ligne. Le SDK Vulkan,
+qui contient `slangc`, est trouvé tout seul.

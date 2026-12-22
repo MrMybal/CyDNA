@@ -2,18 +2,14 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/CyDNA.h"
 
+#include "support/Check.h"
+
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 using namespace cydna;
-
-#define CHECK(cond)                                                                                \
-    do {                                                                                           \
-        if (!(cond)) {                                                                             \
-            std::fprintf(stderr, "FAIL [%s:%d]: %s\n", __FILE__, __LINE__, #cond);                 \
-            return 1;                                                                              \
-        }                                                                                          \
-    } while (0)
+using cyskalyr::Vec3;
 
 int main() {
     const ArchetypePack pack = buildCalibrationArchetypePack();
@@ -74,6 +70,36 @@ int main() {
         }
         CHECK(std::abs(sum - 1.0f) < 1.0e-5f);
     }
+
+    // Joints with the same weight come in the order of their numbers, whatever the order in the body.
+    std::vector<SkinInfluence8> upward(pack.skinWeights.size()), downward(pack.skinWeights.size());
+    for (std::size_t v = 0; v < upward.size(); ++v) {
+        for (std::size_t k = 0; k < 8u; ++k) {
+            // Neighbours have other joints: a triangle gives up to 24, all equal in its middle.
+            upward[v].joints[k] = static_cast<cysokl::u16>(8u * (v % 3u) + k);
+            downward[v].joints[k] = static_cast<cysokl::u16>(8u * (v % 3u) + 7u - k);
+            upward[v].weights[k] = downward[v].weights[k] = 0.125f;
+        }
+    }
+    std::vector<Vec3> middles;
+    for (std::size_t t = 0; t + 2u < pack.baseMesh.indices.size(); t += 3u) {
+        const auto& ix = pack.baseMesh.indices;
+        middles.push_back((targetPos[ix[t]] + targetPos[ix[t + 1u]] + targetPos[ix[t + 2u]]) * (1.0f / 3.0f));
+    }
+    middles.insert(middles.end(), targetPos.begin(), targetPos.end());
+    std::vector<SkinInfluence8> fromUpward, fromDownward;
+    CHECK(succeeded(transferSkinWeightsBarycentric(pack.baseMesh, targetPos, upward, middles, fromUpward)));
+    CHECK(succeeded(transferSkinWeightsBarycentric(pack.baseMesh, targetPos, downward, middles, fromDownward)));
+    std::size_t differ = 0u;
+    for (std::size_t i = 0; i < middles.size(); ++i) {
+        differ += fromUpward[i].joints != fromDownward[i].joints || fromUpward[i].weights != fromDownward[i].weights;
+        for (std::size_t k = 1; k < 8u; ++k) {
+            CHECK(fromUpward[i].weights[k - 1u] > fromUpward[i].weights[k] ||
+                  (fromUpward[i].weights[k - 1u] == fromUpward[i].weights[k] && fromUpward[i].joints[k - 1u] < fromUpward[i].joints[k]) ||
+                  fromUpward[i].weights[k] == 0.0f);
+        }
+    }
+    CHECK_MSG(differ == 0u, "%zu points of %zu depend on the order of the joints", differ, middles.size());
 
     std::printf("cydna_test_rbf: OK (%zu garment vertices fitted & skinned)\n", garmentFitted.size());
     return 0;

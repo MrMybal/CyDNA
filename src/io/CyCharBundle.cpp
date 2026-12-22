@@ -4,12 +4,14 @@
 
 #include "FileIo.h"
 
+#include "cydna/core/Version.h"
 #include "cydna/deform/CharacterEvaluator.h"
 #include "cydna/io/DnaCodec.h"
 #include "cydna/model/SkinWeights.h"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <iomanip>
@@ -32,7 +34,16 @@ std::string jsonEscape(std::string_view s) {
             case '\n': out += "\\n"; break;
             case '\r': out += "\\r"; break;
             case '\t': out += "\\t"; break;
-            default: out.push_back(c); break;
+            default:
+                if (static_cast<unsigned char>(c) < 0x20u) {
+                    constexpr char kHex[] = "0123456789abcdef";
+                    out += "\\u00";
+                    out += kHex[c >> 4];
+                    out += kHex[c & 15];
+                } else {
+                    out.push_back(c);
+                }
+                break;
         }
     }
     return out;
@@ -43,6 +54,18 @@ std::ostringstream jsonStream() {
     std::ostringstream os;
     os.imbue(std::locale::classic());
     return os;
+}
+
+/// The value itself, not rounded: readers compare the bounds of an accessor with its values.
+std::string jsonExact(const cyskalyr::Vec3& v) {
+    std::string out = "[";
+    for (const float c : {v.x, v.y, v.z}) {
+        std::array<char, 32> text;
+        const auto end = std::to_chars(text.data(), text.data() + text.size(), static_cast<double>(c)).ptr;
+        if (out.size() > 1u) out += ',';
+        out.append(text.data(), end);
+    }
+    return out += ']';
 }
 
 /// Converts Cyngine (+X fwd, +Y right, +Z up, LH, cm) to glTF 2.0 (+Z fwd, -X right, +Y up, RH, m).
@@ -323,7 +346,7 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
     // 5. Build glTF 2.0 JSON chunk
     std::ostringstream js = jsonStream();
     js << std::fixed << std::setprecision(6);
-    js << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"CyDNA 0.1.0\"},";
+    js << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"CyDNA " CYDNA_VERSION_STRING "\"},";
     js << "\"scene\":0,\"scenes\":[{\"name\":\"" << jsonEscape(doc.characterName.empty() ? "CyChar" : doc.characterName)
        << "\",\"nodes\":[0";
     if (hasSkin) {
@@ -438,8 +461,7 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
         js << "{\"bufferView\":" << a.bufferView << ",\"componentType\":" << a.componentType << ",\"count\":" << a.count
            << ",\"type\":\"" << a.type << "\"";
         if (a.hasMinMax) {
-            js << ",\"min\":[" << a.minVal.x << "," << a.minVal.y << "," << a.minVal.z << "],\"max\":[" << a.maxVal.x
-               << "," << a.maxVal.y << "," << a.maxVal.z << "]";
+            js << ",\"min\":" << jsonExact(a.minVal) << ",\"max\":" << jsonExact(a.maxVal);
         }
         js << "}";
     }

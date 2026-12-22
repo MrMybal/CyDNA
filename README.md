@@ -9,7 +9,11 @@ C++20 and Slang parametric character library (**realistic and stylized**) for th
 ## Build & Test
 
 ```powershell
-cmake --preset windows-x64-tests -DCYDNA_SLANG_DIR="../../Shaderixel/external/slang"
+cmake --preset windows-x64-tests
 cmake --build --preset windows-x64-tests
 ctest --preset windows-x64-tests
 ```
+
+The shaders are compiled by the tests when `slangc` is found: set the environment variable `SLANG_DIR` to the folder
+of the Slang SDK (the one that holds `bin`), or add `-DCYDNA_SLANG_DIR=<folder>` to the first line. The Vulkan SDK,
+which has `slangc`, is found on its own.

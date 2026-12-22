@@ -4,7 +4,10 @@
 
 #include "TriangleBvh.h"
 
+#include "cydna/model/SkinWeights.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <new>
@@ -248,54 +251,16 @@ Status transferSkinWeightsBarycentric(const CanonicalMesh& bodyTopology,
         TriangleBvh::Hit hit;
         (void)bvh.closest(assetPositions[a], std::numeric_limits<float>::infinity(), hit);
 
-        // Accumulate up to 24 influences from the 3 vertices of the closest triangle.
-        std::array<std::pair<cysokl::u16, float>, 24> accum{};
-        std::size_t accumCount = 0u;
-        const cysokl::u32* verts = &bodyTopology.indices[hit.triangle * std::size_t{3}];
-        const std::array<float, 3>& bws = hit.weights;
-
-        for (std::size_t corner = 0; corner < 3u; ++corner) {
-            if (bws[corner] <= 0.0f) continue;
-            const auto& sw = bodySkin[verts[corner]];
-            for (std::size_t k = 0; k < 8u; ++k) {
-                const float contrib = sw.weights[k] * bws[corner];
-                if (contrib <= 0.0f) continue;
-                const cysokl::u16 j = sw.joints[k];
-                bool merged = false;
-                for (std::size_t m = 0; m < accumCount; ++m) {
-                    if (accum[m].first == j) {
-                        accum[m].second += contrib;
-                        merged = true;
-                        break;
-                    }
-                }
-                if (!merged && accumCount < accum.size()) {
-                    accum[accumCount++] = {j, contrib};
-                }
-            }
+        // Up to 24 influences come from the 3 corners of the closest triangle.
+        const cysokl::u32* corners = &bodyTopology.indices[hit.triangle * std::size_t{3}];
+        std::array<cysokl::u16, 24> joints{};
+        std::array<float, 24> weights{};
+        for (std::size_t i = 0; i < joints.size(); ++i) {
+            const SkinInfluence8& corner = bodySkin[corners[i / 8u]];
+            joints[i] = corner.joints[i % 8u];
+            weights[i] = corner.weights[i % 8u] * hit.weights[i / 8u];
         }
-
-        std::sort(accum.begin(), accum.begin() + static_cast<std::ptrdiff_t>(accumCount),
-                  [](const auto& lhs, const auto& rhs) { return lhs.second > rhs.second; });
-
-        SkinInfluence8 result{};
-        const std::size_t keep = std::min<std::size_t>(accumCount, 8u);
-        float sum = 0.0f;
-        for (std::size_t k = 0; k < keep; ++k) {
-            result.joints[k] = accum[k].first;
-            result.weights[k] = accum[k].second;
-            sum += accum[k].second;
-        }
-        if (sum > kUnitEpsilon) {
-            const float inv = 1.0f / sum;
-            for (std::size_t k = 0; k < keep; ++k) {
-                result.weights[k] *= inv;
-            }
-        } else {
-            result.joints[0] = 0u;
-            result.weights[0] = 1.0f;
-        }
-        outAssetSkin[a] = result;
+        outAssetSkin[a] = strongestInfluences(joints, weights, 8u);
     }
 
     return Status::Ok;

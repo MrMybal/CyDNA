@@ -5,11 +5,13 @@
 #include "support/Check.h"
 #include "support/Glb.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <locale>
 #include <string>
+#include <vector>
 
 using namespace cydna;
 using testsupport::Json;
@@ -52,7 +54,37 @@ int main() {
     CHECK(parsed["seed"].number == 54321.0);
     CHECK(std::abs(parsed["skin"]["melanin"].number - 0.35) < 1.0e-5);
     CHECK(parseJson(manifest)["stats"]["vertices"].index() == pack.baseMesh.vertexCount());
+
+    // 2. The bounds of the positions are exactly those of the values, for the body and for each expression.
     const testsupport::Glb read(result.glbPath);
+    std::size_t bounded = 0u;
+    for (std::size_t a = 0; a < read.doc["accessors"].size(); ++a) {
+        const Json& accessor = read.doc["accessors"][a];
+        if (!accessor.has("min")) continue;
+        ++bounded;
+        const std::vector<float> values = read.read<float>(a, 3u);
+        for (std::size_t axis = 0; axis < 3u; ++axis) {
+            float least = values[axis], most = values[axis];
+            for (std::size_t i = axis; i < values.size(); i += 3u) {
+                least = std::min(least, values[i]);
+                most = std::max(most, values[i]);
+            }
+            CHECK_MSG(accessor["min"][axis].number == static_cast<double>(least), "accessor %zu, axis %zu: min %.12g written for %.12g",
+                      a, axis, accessor["min"][axis].number, static_cast<double>(least));
+            CHECK_MSG(accessor["max"][axis].number == static_cast<double>(most), "accessor %zu, axis %zu: max %.12g written for %.12g",
+                      a, axis, accessor["max"][axis].number, static_cast<double>(most));
+        }
+    }
+    CHECK(bounded == 1u + read.primitive()["targets"].size());
+    CHECK(read.doc["asset"]["generator"].string == std::string("CyDNA ") + CYDNA_VERSION_STRING);
+
+    // 3. A name can hold any character, as when it is pasted from another program.
+    doc.characterName = "Zo\xC3\xAB \"the\\fox\"";
+    for (char c = 1; c < 0x20; ++c) doc.characterName.push_back(c);
+    CHECK(succeeded(exportCyCharBundle(pack, doc, dir, {}, result)));
+    CHECK(parseJson(readFile(result.manifestPath))["characterName"].string == doc.characterName);
+    CHECK(testsupport::Glb(result.glbPath).doc["scenes"][0]["name"].string == doc.characterName);
+    (void)parseJson(readFile(result.shaderixelJsonPath));
 
     std::filesystem::remove_all(dir);
     std::printf("cydna_test_export_text: OK\n");
