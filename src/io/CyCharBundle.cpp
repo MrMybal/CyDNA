@@ -462,7 +462,7 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     st = enforceEyeClearance(pack, pos, orbits);
     if (failed(st)) return st;
 
-    st = recomputeVertexNormals(pos, pack.baseMesh.indices, nrm);
+    st = recomputeVertexNormals(pack.baseMesh, pos, nrm);
     if (failed(st)) return st;
 
     EvaluatedRig rig;

@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 
 namespace cydna {
 
@@ -110,6 +111,71 @@ Status CanonicalMesh::validate() const noexcept {
             return Status::CorruptData;
         }
     }
+    if (!seamGroups.empty()) {
+        if (seamGroups.size() != n) return Status::CorruptData;
+        for (std::size_t v = 0; v < n; ++v) {
+            if (seamGroups[v] > v || seamGroups[seamGroups[v]] != seamGroups[v]) return Status::CorruptData;
+        }
+    }
+    return Status::Ok;
+}
+
+Status buildSeamGroups(CanonicalMesh& mesh, float maxAngleDegrees) {
+    const cysokl::u32 count = mesh.vertexCount();
+    if (count == 0u || mesh.normals.size() != count || !(maxAngleDegrees >= 0.0f && maxAngleDegrees < 180.0f)) {
+        return Status::InvalidArgument;
+    }
+    for (cysokl::u32 v = 0; v < count; ++v) {
+        if (!isFiniteVec3(mesh.positions[v]) || !isFiniteVec3(mesh.normals[v])) return Status::CorruptData;
+    }
+
+    // The first vertex of each group is filed in a cell of a grid. A vertex joins the lowest one that
+    // fits, so the result does not depend on the order of the map.
+    constexpr double kCell = 100.0 * static_cast<double>(kSeamDistanceCm);
+    constexpr cysokl::u32 kNone = 0xFFFFFFFFu;
+    const float minCos = std::cos(maxAngleDegrees * kPi / 180.0f);
+    const auto cellOf = [](float x) { return static_cast<cysokl::i64>(std::floor(static_cast<double>(x) / kCell)); };
+    const auto keyOf = [](cysokl::i64 x, cysokl::i64 y, cysokl::i64 z) {
+        cysokl::u64 h = static_cast<cysokl::u64>(x) * 0x9E3779B97F4A7C15ull;
+        h = (h ^ (h >> 29)) + static_cast<cysokl::u64>(y) * 0xBF58476D1CE4E5B9ull;
+        return (h ^ (h >> 31)) + static_cast<cysokl::u64>(z) * 0x94D049BB133111EBull;
+    };
+
+    std::vector<cysokl::u32> groups(count);
+    std::vector<cysokl::u32> nextInCell(count, kNone);
+    std::unordered_map<cysokl::u64, cysokl::u32> cells;
+    cells.reserve(count);
+    for (cysokl::u32 v = 0; v < count; ++v) {
+        const cyskalyr::Vec3& p = mesh.positions[v];
+        const cyskalyr::Vec3 n = safeNormalize(mesh.normals[v]);
+        cysokl::u32 found = kNone;
+        for (cysokl::i64 x = cellOf(p.x - kSeamDistanceCm); x <= cellOf(p.x + kSeamDistanceCm); ++x) {
+            for (cysokl::i64 y = cellOf(p.y - kSeamDistanceCm); y <= cellOf(p.y + kSeamDistanceCm); ++y) {
+                for (cysokl::i64 z = cellOf(p.z - kSeamDistanceCm); z <= cellOf(p.z + kSeamDistanceCm); ++z) {
+                    const auto cell = cells.find(keyOf(x, y, z));
+                    if (cell == cells.end()) continue;
+                    for (cysokl::u32 g = cell->second; g != kNone; g = nextInCell[g]) {
+                        const cyskalyr::Vec3 d = mesh.positions[g] - p;
+                        if (g < found && cyskalyr::dot(d, d) <= kSeamDistanceCm * kSeamDistanceCm &&
+                            cyskalyr::dot(safeNormalize(mesh.normals[g]), n) >= minCos) {
+                            found = g;
+                        }
+                    }
+                }
+            }
+        }
+        if (found != kNone) {
+            groups[v] = found;
+            continue;
+        }
+        groups[v] = v;
+        const auto [cell, isNew] = cells.try_emplace(keyOf(cellOf(p.x), cellOf(p.y), cellOf(p.z)), v);
+        if (!isNew) {
+            nextInCell[v] = cell->second;
+            cell->second = v;
+        }
+    }
+    mesh.seamGroups = std::move(groups);
     return Status::Ok;
 }
 
@@ -135,6 +201,43 @@ cysokl::u64 CanonicalMesh::topologyHash() const noexcept {
         h = hashBytes64(std::span<const cysokl::u8>(&b, 1), h);
     }
     return h;
+}
+
+Status recomputeVertexNormals(const CanonicalMesh& mesh, std::span<const cyskalyr::Vec3> positions,
+                              std::span<cyskalyr::Vec3> outNormals) {
+    const std::size_t count = positions.size();
+    if (count == 0u || count != mesh.vertexCount() || outNormals.size() != count || (mesh.indices.size() % 3u) != 0u) {
+        return Status::InvalidArgument;
+    }
+    if (mesh.seamGroups.size() != count) {
+        CanonicalMesh grouped;
+        grouped.positions = mesh.positions;
+        grouped.normals = mesh.normals;
+        const Status st = buildSeamGroups(grouped);
+        if (failed(st)) return st;
+        grouped.indices = mesh.indices;
+        return recomputeVertexNormals(grouped, positions, outNormals);
+    }
+
+    const std::vector<cysokl::u32>& groups = mesh.seamGroups;
+    for (auto& n : outNormals) {
+        n = cyskalyr::Vec3::zero();
+    }
+    for (std::size_t i = 0; i < mesh.indices.size(); i += 3u) {
+        const cysokl::u32 i0 = mesh.indices[i];
+        const cysokl::u32 i1 = mesh.indices[i + 1u];
+        const cysokl::u32 i2 = mesh.indices[i + 2u];
+        if (i0 >= count || i1 >= count || i2 >= count) return Status::CorruptData;
+        const cyskalyr::Vec3 fn = cyskalyr::cross(positions[i1] - positions[i0], positions[i2] - positions[i0]);
+        outNormals[groups[i0]] += fn;
+        outNormals[groups[i1]] += fn;
+        outNormals[groups[i2]] += fn;
+    }
+    // The first vertex of a group comes before its copies.
+    for (std::size_t v = 0; v < count; ++v) {
+        outNormals[v] = groups[v] == v ? safeNormalize(outNormals[v]) : outNormals[groups[v]];
+    }
+    return Status::Ok;
 }
 
 Status recomputeVertexNormals(std::span<const cyskalyr::Vec3> positions, std::span<const cysokl::u32> indices,
@@ -204,7 +307,9 @@ CanonicalMesh buildCalibrationTopology() {
     appendSphere(mesh, cyskalyr::Vec3{7.2f, 0.0f, 154.0f}, cyskalyr::Vec3{2.2f, 3.2f, 1.1f}, 4u, 8u,
                  CanonicalPart::Mouth, CanonicalUvTile::Tile1004_Mouth);
 
-    (void)recomputeVertexNormals(mesh.positions, mesh.indices, mesh.normals);
+    // The normals of the shapes above are the same on both sides of a seam: they tell which copies to join.
+    (void)buildSeamGroups(mesh);
+    (void)recomputeVertexNormals(mesh, mesh.positions, mesh.normals);
     return mesh;
 }
 

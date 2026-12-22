@@ -30,7 +30,7 @@ int main() {
 
     std::vector<cyskalyr::Vec3> targetPos(vCount), targetNrm(vCount);
     CHECK(succeeded(evaluateMorphsCpu(pack, weights, targetPos, targetNrm, 0.0f)));
-    CHECK(succeeded(recomputeVertexNormals(targetPos, pack.baseMesh.indices, targetNrm)));
+    CHECK(succeeded(recomputeVertexNormals(pack.baseMesh, targetPos, targetNrm)));
 
     // Fit RBF deformer from base topology to morphed topology
     RbfDeformer rbf;

@@ -555,7 +555,9 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
     }
 
     if (r.remaining() != 0u) return Status::CorruptData;
-    const Status st = pack.validate();
+    Status st = pack.validate();
+    if (failed(st)) return st;
+    st = buildSeamGroups(pack.baseMesh);
     if (failed(st)) return st;
     outPack = std::move(pack);
     return Status::Ok;
