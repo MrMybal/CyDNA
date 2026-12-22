@@ -196,6 +196,7 @@ if(CYDNA_BUILD_TESTS)
     cydna_add_test(cydna_test_validation tests/test_validation.cpp)
     cydna_add_test(cydna_test_measurements tests/test_measurements.cpp)
     cydna_add_test(cydna_test_cychar_export tests/test_cychar_export.cpp)
+    cydna_add_test(cydna_test_export_text tests/test_export_text.cpp)
     cydna_add_test(cydna_test_glb_skeleton tests/test_glb_skeleton.cpp)
     cydna_add_test(cydna_test_skin_weights tests/test_skin_weights.cpp)
 

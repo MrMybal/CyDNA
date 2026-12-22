@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <sstream>
 #include <utility>
 
@@ -34,6 +35,13 @@ std::string jsonEscape(std::string_view s) {
         }
     }
     return out;
+}
+
+/// A stream takes the language of the program, which writes 0,35 and 54 321 in French: not JSON.
+std::ostringstream jsonStream() {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    return os;
 }
 
 /// Converts Cyngine (+X fwd, +Y right, +Z up, LH, cm) to glTF 2.0 (+Z fwd, -X right, +Y up, RH, m).
@@ -103,7 +111,7 @@ struct GlbAccessor {
 }  // namespace
 
 std::string formatShaderixelDnaJson(const DnaDocument& doc, bool calibrationUv) {
-    std::ostringstream os;
+    std::ostringstream os = jsonStream();
     os << std::fixed << std::setprecision(5);
     const bool isStylized = (doc.skin.styleMode == RenderStyleMode::StylizedCinema ||
                              doc.skin.styleMode == RenderStyleMode::StylizedFortnite || doc.skin.stylizeBlend >= 0.5f);
@@ -296,7 +304,7 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
     align4(bin, 0u);
 
     // 5. Build glTF 2.0 JSON chunk
-    std::ostringstream js;
+    std::ostringstream js = jsonStream();
     js << std::fixed << std::setprecision(6);
     js << "{\"asset\":{\"version\":\"2.0\",\"generator\":\"CyDNA 0.1.0\"},";
     js << "\"scene\":0,\"scenes\":[{\"name\":\"" << jsonEscape(doc.characterName.empty() ? "CyChar" : doc.characterName)
@@ -490,7 +498,7 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
         if (!f) return Status::IoError;
         const bool stylized = (doc.skin.styleMode == RenderStyleMode::StylizedCinema ||
                                doc.skin.styleMode == RenderStyleMode::StylizedFortnite || doc.skin.stylizeBlend >= 0.5f);
-        std::ostringstream m;
+        std::ostringstream m = jsonStream();
         m << "{\n";
         m << "  \"format\": \"cychar\",\n";
         m << "  \"version\": 1,\n";
