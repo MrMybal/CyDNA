@@ -78,6 +78,7 @@ add_library(CyDNACore STATIC
     src/deform/TriangleBvh.cpp
     src/deform/Measurements.cpp
     src/deform/CharacterEvaluator.cpp
+    src/io/FileIo.cpp
     src/io/DnaCodec.cpp
     src/io/CyCharBundle.cpp
     src/cook/CrowdGenerator.cpp
@@ -201,6 +202,7 @@ if(CYDNA_BUILD_TESTS)
     endfunction()
 
     cydna_add_test(cydna_test_codec tests/test_codec.cpp)
+    cydna_add_test(cydna_test_files tests/test_files.cpp)
     cydna_add_test(cydna_test_morph_rig tests/test_morph_and_rig.cpp)
     cydna_add_test(cydna_test_eyes tests/test_eyes.cpp)
     cydna_add_test(cydna_test_normals tests/test_normals.cpp)

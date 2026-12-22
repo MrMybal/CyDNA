@@ -15,6 +15,7 @@ namespace cydna {
 Status encodeDna(const DnaDocument& doc, std::vector<cysokl::u8>& outBytes);
 Status decodeDna(std::span<const cysokl::u8> bytes, DnaDocument& outDoc);
 
+/// Saving replaces a file in one step: an interruption leaves the old one, complete. IoError otherwise.
 Status saveDnaFile(const std::filesystem::path& path, const DnaDocument& doc);
 Status loadDnaFile(const std::filesystem::path& path, DnaDocument& outDoc);
 

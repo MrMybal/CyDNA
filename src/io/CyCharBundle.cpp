@@ -2,6 +2,8 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/io/CyCharBundle.h"
 
+#include "FileIo.h"
+
 #include "cydna/deform/CharacterEvaluator.h"
 #include "cydna/io/DnaCodec.h"
 #include "cydna/model/SkinWeights.h"
@@ -10,7 +12,6 @@
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -462,10 +463,7 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
     writeU32Le(glb, 0x004E4942u);  // "BIN\0"
     appendBytes(glb, bin.data(), bin.size());
 
-    std::ofstream out(outGlbPath, std::ios::binary | std::ios::trunc);
-    if (!out) return Status::IoError;
-    out.write(reinterpret_cast<const char*>(glb.data()), static_cast<std::streamsize>(glb.size()));
-    return out.good() ? Status::Ok : Status::IoError;
+    return saveFile(outGlbPath, glb);
 }
 
 Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, const std::filesystem::path& outDir,
@@ -498,13 +496,8 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     if (failed(st)) return st;
 
     const bool isCalibration = (pack.baseMesh.topologyName == "cydna_calibration_humanoid_v1");
-    {
-        std::ofstream f(sxPath, std::ios::binary | std::ios::trunc);
-        if (!f) return Status::IoError;
-        const std::string sxJson = formatShaderixelDnaJson(doc, isCalibration);
-        f.write(sxJson.data(), static_cast<std::streamsize>(sxJson.size()));
-        if (!f.good()) return Status::IoError;
-    }
+    st = saveFile(sxPath, formatShaderixelDnaJson(doc, isCalibration));
+    if (failed(st)) return st;
 
     cysokl::u32 facsCount = 0u;
     for (const auto& m : pack.morphDeltas) {
@@ -512,8 +505,6 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     }
 
     {
-        std::ofstream f(manifestPath, std::ios::binary | std::ios::trunc);
-        if (!f) return Status::IoError;
         const bool stylized = (doc.skin.styleMode == RenderStyleMode::StylizedCinema ||
                                doc.skin.styleMode == RenderStyleMode::StylizedFortnite || doc.skin.stylizeBlend >= 0.5f);
         std::ostringstream m = jsonStream();
@@ -542,9 +533,8 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
         m << "    \"facsMorphTargets\": " << (options.includeFacsMorphTargets ? facsCount : 0u) << "\n";
         m << "  }\n";
         m << "}\n";
-        const std::string s = m.str();
-        f.write(s.data(), static_cast<std::streamsize>(s.size()));
-        if (!f.good()) return Status::IoError;
+        st = saveFile(manifestPath, m.str());
+        if (failed(st)) return st;
     }
 
     outResult.dnaPath = dnaPath;

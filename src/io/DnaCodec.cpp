@@ -2,11 +2,12 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/io/DnaCodec.h"
 
+#include "FileIo.h"
+
 #include "cydna/core/Hash.h"
 #include "cydna/core/Version.h"
 
 #include <cstring>
-#include <fstream>
 
 namespace cydna {
 
@@ -16,6 +17,7 @@ inline constexpr cysokl::u8 kDnaMagic[8] = {'C', 'Y', 'D', 'N', 'A', 0, 0, 0};
 inline constexpr cysokl::u8 kPackMagic[8] = {'C', 'Y', 'D', 'N', 'A', 'P', 'C', 'K'};
 inline constexpr cysokl::u32 kMaxStringBytes = 1u << 20;   // 1 MiB safety cap
 inline constexpr cysokl::u32 kMaxArrayItems = 1u << 24;    // 16M elements safety cap
+inline constexpr std::size_t kStringBytes = 4u;            // the least a string takes in a file
 
 class ByteWriter {
 public:
@@ -76,7 +78,7 @@ public:
     explicit ByteReader(std::span<const cysokl::u8> in) : in_(in) {}
 
     bool readBytes(void* dst, std::size_t size) {
-        if (pos_ + size > in_.size()) return false;
+        if (size > remaining()) return false;
         if (size > 0) std::memcpy(dst, in_.data() + pos_, size);
         pos_ += size;
         return true;
@@ -118,10 +120,15 @@ public:
     bool readQuat(cyskalyr::Quat& q) { return readF32(q.x) && readF32(q.y) && readF32(q.z) && readF32(q.w); }
     bool readString(std::string& s) {
         cysokl::u32 len = 0;
-        if (!readU32(len) || len > kMaxStringBytes || pos_ + len > in_.size()) return false;
+        if (!readU32(len) || len > kMaxStringBytes || len > remaining()) return false;
         s.resize(len);
         if (len > 0 && !readBytes(s.data(), len)) return false;
         return true;
+    }
+    /// Reads the size of a list whose items take at least `itemBytes` each. A size that does not fit in what
+    /// is left of the file is refused before any memory is taken.
+    bool readCount(cysokl::u32& count, std::size_t itemBytes) {
+        return readU32(count) && count <= kMaxArrayItems && count <= remaining() / itemBytes;
     }
     std::size_t remaining() const noexcept { return in_.size() - pos_; }
 
@@ -141,7 +148,7 @@ void writeNamedWeights(ByteWriter& w, const std::vector<NamedWeight>& list) {
 
 bool readNamedWeights(ByteReader& r, std::vector<NamedWeight>& list) {
     cysokl::u32 count = 0;
-    if (!r.readU32(count) || count > kMaxArrayItems) return false;
+    if (!r.readCount(count, 8u + kStringBytes + 4u)) return false;
     list.resize(count);
     for (auto& item : list) {
         if (!r.readU64(item.id) || !r.readString(item.name) || !r.readF32(item.value)) return false;
@@ -262,12 +269,12 @@ Status decodeDna(std::span<const cysokl::u8> bytes, DnaDocument& outDoc) {
 
     if (!readNamedWeights(r, doc.styleWeights)) return Status::CorruptData;
     cysokl::u32 count = 0;
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 4u)) return Status::CorruptData;
     doc.bodyIdentityPca.resize(count);
     for (float& f : doc.bodyIdentityPca) {
         if (!r.readF32(f)) return Status::CorruptData;
     }
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 4u)) return Status::CorruptData;
     doc.faceIdentityPca.resize(count);
     for (float& f : doc.faceIdentityPca) {
         if (!r.readF32(f)) return Status::CorruptData;
@@ -276,7 +283,7 @@ Status decodeDna(std::span<const cysokl::u8> bytes, DnaDocument& outDoc) {
         return Status::CorruptData;
     }
 
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 8u + kStringBytes + 4u + 1u)) return Status::CorruptData;
     doc.pinnedMeasurements.resize(count);
     for (auto& m : doc.pinnedMeasurements) {
         cysokl::u8 pinned = 0;
@@ -304,7 +311,7 @@ Status decodeDna(std::span<const cysokl::u8> bytes, DnaDocument& outDoc) {
         return Status::CorruptData;
     }
 
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 1u + 2u * kStringBytes + 24u)) return Status::CorruptData;
     doc.attachments.resize(count);
     for (auto& a : doc.attachments) {
         cysokl::u8 slot = 0;
@@ -438,8 +445,8 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
 
     // Base mesh
     cysokl::u32 vCount = 0, iCount = 0;
-    if (!r.readU32(pack.baseMesh.topologyVersion) || !r.readString(pack.baseMesh.topologyName) || !r.readU32(vCount) ||
-        vCount > kMaxArrayItems) {
+    if (!r.readU32(pack.baseMesh.topologyVersion) || !r.readString(pack.baseMesh.topologyName) ||
+        !r.readCount(vCount, 12u + 12u + 8u + 1u + 1u)) {
         return Status::CorruptData;
     }
     pack.baseMesh.positions.resize(vCount);
@@ -460,18 +467,18 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
         if (!r.readU8(b)) return Status::CorruptData;
         t = static_cast<CanonicalUvTile>(b);
     }
-    if (!r.readU32(iCount) || iCount > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(iCount, 4u)) return Status::CorruptData;
     pack.baseMesh.indices.resize(iCount);
     for (cysokl::u32& idx : pack.baseMesh.indices) if (!r.readU32(idx)) return Status::CorruptData;
 
     // Morph deltas
     cysokl::u32 count = 0;
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 8u + kStringBytes + 1u + 4u + 1u)) return Status::CorruptData;
     pack.morphDeltas.resize(count);
     for (auto& m : pack.morphDeltas) {
         cysokl::u8 cat = 0, hasNormals = 0;
         cysokl::u32 n = 0;
-        if (!r.readU64(m.id) || !r.readString(m.name) || !r.readU8(cat) || !r.readU32(n) || n > kMaxArrayItems ||
+        if (!r.readU64(m.id) || !r.readString(m.name) || !r.readU8(cat) || !r.readCount(n, 4u + 12u) ||
             !r.readU8(hasNormals)) {
             return Status::CorruptData;
         }
@@ -481,13 +488,14 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
         for (cysokl::u32& v : m.vertices) if (!r.readU32(v)) return Status::CorruptData;
         for (auto& dp : m.positionDeltas) if (!r.readVec3(dp)) return Status::CorruptData;
         if (hasNormals != 0u) {
+            if (n > r.remaining() / 12u) return Status::CorruptData;
             m.normalDeltas.resize(n);
             for (auto& dn : m.normalDeltas) if (!r.readVec3(dn)) return Status::CorruptData;
         }
     }
 
     // Joints
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, kStringBytes + 4u + 16u)) return Status::CorruptData;
     pack.joints.resize(count);
     for (auto& j : pack.joints) {
         if (!r.readString(j.name) || !r.readI32(j.parent) || !r.readQuat(j.restLocalRotation)) {
@@ -496,11 +504,11 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
     }
 
     // Joint regressor
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 4u + 12u + 4u)) return Status::CorruptData;
     pack.jointRegressor.resize(count);
     for (auto& row : pack.jointRegressor) {
         cysokl::u32 n = 0;
-        if (!r.readU32(row.jointIndex) || !r.readVec3(row.offset) || !r.readU32(n) || n > kMaxArrayItems) {
+        if (!r.readU32(row.jointIndex) || !r.readVec3(row.offset) || !r.readCount(n, 4u + 4u)) {
             return Status::CorruptData;
         }
         row.vertices.resize(n);
@@ -510,7 +518,7 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
     }
 
     // Skin weights
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 8u * 2u + 8u * 4u)) return Status::CorruptData;
     pack.skinWeights.resize(count);
     for (auto& sw : pack.skinWeights) {
         for (cysokl::u16& j : sw.joints) if (!r.readU16(j)) return Status::CorruptData;
@@ -518,25 +526,25 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
     }
 
     // Eye orbits
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 4u + 1u + 4u + 4u + 4u)) return Status::CorruptData;
     pack.eyeOrbits.resize(count);
     for (auto& eo : pack.eyeOrbits) {
         cysokl::u8 part = 0;
         cysokl::u32 nUp = 0, nLo = 0;
-        if (!r.readU32(eo.eyeJointIndex) || !r.readU8(part) || !r.readF32(eo.minClearanceCm) || !r.readU32(nUp) ||
-            nUp > kMaxArrayItems) {
+        if (!r.readU32(eo.eyeJointIndex) || !r.readU8(part) || !r.readF32(eo.minClearanceCm) ||
+            !r.readCount(nUp, 4u)) {
             return Status::CorruptData;
         }
         eo.eyePart = static_cast<CanonicalPart>(part);
         eo.upperLidVertices.resize(nUp);
         for (cysokl::u32& v : eo.upperLidVertices) if (!r.readU32(v)) return Status::CorruptData;
-        if (!r.readU32(nLo) || nLo > kMaxArrayItems) return Status::CorruptData;
+        if (!r.readCount(nLo, 4u)) return Status::CorruptData;
         eo.lowerLidVertices.resize(nLo);
         for (cysokl::u32& v : eo.lowerLidVertices) if (!r.readU32(v)) return Status::CorruptData;
     }
 
     // Surface anchors
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 8u + kStringBytes + 4u + 12u)) return Status::CorruptData;
     pack.surfaceAnchors.resize(count);
     for (auto& a : pack.surfaceAnchors) {
         if (!r.readU64(a.id) || !r.readString(a.name) || !r.readU32(a.triangleIndex) || !r.readF32(a.u) ||
@@ -546,7 +554,7 @@ Status decodeArchetypePack(std::span<const cysokl::u8> bytes, ArchetypePack& out
     }
 
     // Wrinkle mappings
-    if (!r.readU32(count) || count > kMaxArrayItems) return Status::CorruptData;
+    if (!r.readCount(count, 12u)) return Status::CorruptData;
     pack.wrinkleMappings.resize(count);
     for (auto& wm : pack.wrinkleMappings) {
         if (!r.readU32(wm.facsChannel) || !r.readU32(wm.wrinkleRegion) || !r.readF32(wm.weight)) {
@@ -567,20 +575,13 @@ Status saveDnaFile(const std::filesystem::path& path, const DnaDocument& doc) {
     std::vector<cysokl::u8> bytes;
     const Status st = encodeDna(doc, bytes);
     if (failed(st)) return st;
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return Status::IoError;
-    f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    return f.good() ? Status::Ok : Status::IoError;
+    return saveFile(path, bytes);
 }
 
 Status loadDnaFile(const std::filesystem::path& path, DnaDocument& outDoc) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return Status::IoError;
-    const std::streamsize sz = f.tellg();
-    if (sz < 0) return Status::IoError;
-    f.seekg(0, std::ios::beg);
-    std::vector<cysokl::u8> bytes(static_cast<std::size_t>(sz));
-    if (sz > 0 && !f.read(reinterpret_cast<char*>(bytes.data()), sz)) return Status::IoError;
+    std::vector<cysokl::u8> bytes;
+    const Status st = loadFile(path, bytes);
+    if (failed(st)) return st;
     return decodeDna(bytes, outDoc);
 }
 
@@ -588,20 +589,13 @@ Status saveArchetypePackFile(const std::filesystem::path& path, const ArchetypeP
     std::vector<cysokl::u8> bytes;
     const Status st = encodeArchetypePack(pack, bytes);
     if (failed(st)) return st;
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return Status::IoError;
-    f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    return f.good() ? Status::Ok : Status::IoError;
+    return saveFile(path, bytes);
 }
 
 Status loadArchetypePackFile(const std::filesystem::path& path, ArchetypePack& outPack) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return Status::IoError;
-    const std::streamsize sz = f.tellg();
-    if (sz < 0) return Status::IoError;
-    f.seekg(0, std::ios::beg);
-    std::vector<cysokl::u8> bytes(static_cast<std::size_t>(sz));
-    if (sz > 0 && !f.read(reinterpret_cast<char*>(bytes.data()), sz)) return Status::IoError;
+    std::vector<cysokl::u8> bytes;
+    const Status st = loadFile(path, bytes);
+    if (failed(st)) return st;
     return decodeArchetypePack(bytes, outPack);
 }
 
