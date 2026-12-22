@@ -140,6 +140,14 @@ int main(int argc, char** argv) {
         (void)evaluate(pack, hero, static_cast<cysokl::i32>(m));
     }
 
+    // The same character, 165 cm tall.
+    DnaDocument measured = hero;
+    measured.setPinnedMeasurement("height_cm", 165.0f, true);
+    EvaluatedCharacter character;
+    CHECK(succeeded(evaluateCharacter(pack, measured, character)));
+    CHECK_MSG(character.measurements[0].outcome == MeasurementOutcome::Reached, "165 cm asked, %.2f cm",
+              character.measurements[0].achievedCm);
+
     // A garment made on the body at rest follows the character, stays outside and has a skin.
     std::vector<Vec3> garment;
     const std::size_t step = std::max<std::size_t>(1u, mesh.vertexCount() / 4000u);

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/io/CyCharBundle.h"
 
-#include "cydna/deform/MorphEvaluator.h"
+#include "cydna/deform/CharacterEvaluator.h"
 #include "cydna/io/DnaCodec.h"
 #include "cydna/model/SkinWeights.h"
 
@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <limits>
 #include <sstream>
+#include <utility>
 
 namespace cydna {
 
@@ -452,25 +453,10 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     std::filesystem::create_directories(outDir, ec);
     if (ec) return Status::IoError;
 
-    // 1. Evaluate morphs + eye clearance + normals + joint regressor
+    // 1. Evaluate the character, pinned measurements included
     const cysokl::u32 vCount = pack.baseMesh.vertexCount();
-    std::vector<float> weights(pack.morphDeltas.size(), 0.0f);
-    Status st = resolveDocumentMorphWeights(pack, doc, weights);
-    if (failed(st)) return st;
-
-    std::vector<cyskalyr::Vec3> pos(vCount), nrm(vCount);
-    st = evaluateMorphsCpu(pack, weights, pos, nrm, 0.0f);
-    if (failed(st)) return st;
-
-    std::vector<EvaluatedEyeOrbit> orbits;
-    st = enforceEyeClearance(pack, pos, orbits);
-    if (failed(st)) return st;
-
-    st = recomputeVertexNormals(pack.baseMesh, pos, nrm);
-    if (failed(st)) return st;
-
-    EvaluatedRig rig;
-    st = evaluateJointRegressor(pack, pos, rig);
+    EvaluatedCharacter character;
+    Status st = evaluateCharacter(pack, doc, character, options.measurements);
     if (failed(st)) return st;
 
     // 2. Write character.cydna, character.glb, shaderixel_dna.json, manifest.cychar.json
@@ -482,7 +468,7 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     st = saveDnaFile(dnaPath, doc);
     if (failed(st)) return st;
 
-    st = exportCharacterGlb(pack, doc, rig, pos, nrm, glbPath, options);
+    st = exportCharacterGlb(pack, doc, character.rig, character.positions, character.normals, glbPath, options);
     if (failed(st)) return st;
 
     const bool isCalibration = (pack.baseMesh.topologyName == "cydna_calibration_humanoid_v1");
@@ -542,6 +528,7 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     outResult.exportedVertexCount = vCount;
     outResult.exportedMorphTargetCount = options.includeFacsMorphTargets ? facsCount : 0u;
     outResult.exportedJointCount = static_cast<cysokl::u32>(pack.joints.size());
+    outResult.measurements = std::move(character.measurements);
     return Status::Ok;
 }
 

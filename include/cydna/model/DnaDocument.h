@@ -35,7 +35,8 @@ struct NamedWeight {
     float value = 0.0f;
 };
 
-/// Humanoit-inspired pinned anatomical measurement (cm) constraining fitting/sliders.
+/// A measurement in cm that the character must have, whatever its other settings: see
+/// applyPinnedMeasurements(). It is only a note while `pinned` is false.
 struct PinnedMeasurement {
     ParamId id = 0u;
     std::string name;

@@ -40,6 +40,8 @@ feet at `z = 0`.
 - `id` is `hashName(name)`: FNV-1a, 64 bits, over the UTF-8 name.
 - The order of the `BodyIdentity` and `FaceIdentity` morphs is the order of the coefficients in a character. Add
   new ones at the end.
+- A morph named `height_scale` makes the body taller. A pinned height (`height_cm`) needs it; other pinned
+  measurements need a `MeasurementDefinition`, given with the export options.
 - Expressions (`FacsExpression`) take the ARKit names (`jawOpen`, `eyeBlinkLeft`...) when they mean the same
   thing: facial capture and wrinkles find them by name.
 

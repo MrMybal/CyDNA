@@ -41,6 +41,8 @@ pieds à `z = 0`.
 - `id` vaut `hashName(name)` : FNV-1a, 64 bits, sur le nom en UTF-8.
 - L'ordre des morphs `BodyIdentity` et `FaceIdentity` est celui des coefficients d'un personnage. Ajoutez les
   nouveaux à la fin.
+- Un morph nommé `height_scale` grandit le corps. Une taille imposée (`height_cm`) en a besoin ; les autres mesures
+  imposées demandent une `MeasurementDefinition`, donnée avec les options d'export.
 - Les expressions (`FacsExpression`) prennent les noms ARKit (`jawOpen`, `eyeBlinkLeft`...) quand elles veulent dire
   la même chose : la capture faciale et les rides les retrouvent par leur nom.
 

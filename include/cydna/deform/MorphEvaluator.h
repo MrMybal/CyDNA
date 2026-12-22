@@ -21,7 +21,8 @@ struct GpuMorphBuffer {
 };
 
 /// Evaluates the weight vector matching `pack.morphDeltas` from a `DnaDocument`
-/// (Style + BodyIdentity + FaceIdentity + AnatomicalSliders + Asymmetry).
+/// (Style + BodyIdentity + FaceIdentity + AnatomicalSliders + Asymmetry). The pinned measurements are not
+/// applied here: evaluateCharacter() does the whole chain, applyPinnedMeasurements() that step.
 /// Zero allocation when `outWeights.size() == pack.morphDeltas.size()`.
 Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument& doc,
                                    std::span<float> outWeights) noexcept;
