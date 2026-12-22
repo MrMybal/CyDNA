@@ -15,6 +15,7 @@ option(CYDNA_DETERMINISTIC "Strict IEEE-754 floating point (/fp:strict, -ffp-con
 option(CYDNA_ENABLE_CYKINE "Build optional CyDNA::KineBridge on CyKine 0.4+" OFF)
 option(CYDNA_BUILD_TESTS "Build CyDNA contract and regression tests" OFF)
 option(CYDNA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+set(CYDNA_REFERENCE_PACK_DIR "" CACHE PATH "Optional folder of real .cydnapack files: each one becomes a test")
 
 set(CYDNA_SLANG_DIR "" CACHE PATH "Optional Slang SDK root (bin/slangc) used to validate shared headers and shaders")
 set(_cydna_slang_hints)
@@ -172,12 +173,16 @@ install(FILES
 if(CYDNA_BUILD_TESTS)
     enable_testing()
 
-    function(cydna_add_test test_name source_file)
+    function(cydna_add_test_program test_name source_file)
         add_executable(${test_name} ${source_file})
         target_link_libraries(${test_name} PRIVATE CyDNA::CyDNA)
         target_include_directories(${test_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
         cydna_apply_compiler_flags(${test_name})
         cydna_copy_runtime_dlls(${test_name})
+    endfunction()
+
+    function(cydna_add_test test_name source_file)
+        cydna_add_test_program(${test_name} ${source_file})
         add_test(NAME ${test_name} COMMAND ${test_name})
     endfunction()
 
@@ -194,6 +199,21 @@ if(CYDNA_BUILD_TESTS)
     if(CYDNA_ENABLE_CYKINE)
         cydna_add_test(cydna_test_kine_bridge tests/test_kine_bridge.cpp)
     endif()
+
+    # Real characters: too heavy for this repository, read where they are.
+    cydna_add_test_program(cydna_test_reference_pack tests/test_reference_pack.cpp)
+    set(_cydna_reference_packs)
+    if(CYDNA_REFERENCE_PACK_DIR)
+        file(GLOB _cydna_reference_packs CONFIGURE_DEPENDS "${CYDNA_REFERENCE_PACK_DIR}/*.cydnapack")
+    endif()
+    if(NOT _cydna_reference_packs)
+        add_test(NAME cydna_reference_none COMMAND cydna_test_reference_pack)
+        set_tests_properties(cydna_reference_none PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+    foreach(_cydna_pack IN LISTS _cydna_reference_packs)
+        get_filename_component(_cydna_pack_name "${_cydna_pack}" NAME_WE)
+        add_test(NAME "cydna_reference_${_cydna_pack_name}" COMMAND cydna_test_reference_pack "${_cydna_pack}")
+    endforeach()
 
     if(CYDNA_SLANGC_EXECUTABLE)
         message(STATUS "CyDNA: validating Slang shaders with ${CYDNA_SLANGC_EXECUTABLE}")
