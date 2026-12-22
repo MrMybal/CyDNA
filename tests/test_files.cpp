@@ -90,6 +90,9 @@ std::size_t fileCount(const fs::path& dir) {
 
 }  // namespace
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"  // it does not see that both are replaced below
+#endif
 void* operator new(std::size_t size) {
     gAllocated += size;
     if (void* p = std::malloc(size != 0u ? size : 1u)) return p;

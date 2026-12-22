@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/model/CanonicalTopology.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
@@ -127,7 +128,10 @@ Status buildSeamGroups(CanonicalMesh& mesh, float maxAngleDegrees) {
     constexpr double kCell = 100.0 * static_cast<double>(kSeamDistanceCm);
     constexpr cysokl::u32 kNone = 0xFFFFFFFFu;
     const float minCos = std::cos(maxAngleDegrees * kPi / 180.0f);
-    const auto cellOf = [](float x) { return static_cast<cysokl::i64>(std::floor(static_cast<double>(x) / kCell)); };
+    const auto cellOf = [](float x) {
+        // A damaged file can hold any number: those that do not fit in the integer share the last cell.
+        return static_cast<cysokl::i64>(std::clamp(std::floor(static_cast<double>(x) / kCell), -9.0e18, 9.0e18));
+    };
     const auto keyOf = [](cysokl::i64 x, cysokl::i64 y, cysokl::i64 z) {
         cysokl::u64 h = static_cast<cysokl::u64>(x) * 0x9E3779B97F4A7C15ull;
         h = (h ^ (h >> 29)) + static_cast<cysokl::u64>(y) * 0xBF58476D1CE4E5B9ull;

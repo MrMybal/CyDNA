@@ -119,6 +119,13 @@ int main() {
     decoded.baseMesh.seamGroups[3] = mesh.vertexCount();
     CHECK(decoded.validate() == Status::CorruptData);
 
+    // A position can be any finite number in a damaged file. (The sanitizers check the conversions.)
+    CanonicalMesh far;
+    far.positions = {{3.0e38f, 0, 0}, {-3.0e38f, 0, 0}, {3.0e38f, 0, 0}, {1.0e18f, 0, 0}};
+    far.normals.assign(4u, Vec3{0.0f, 0.0f, 1.0f});
+    CHECK(succeeded(buildSeamGroups(far)));
+    CHECK((far.seamGroups == std::vector<cysokl::u32>{0u, 1u, 0u, 3u}));
+
     std::printf("cydna_test_normals: OK (%d seam pairs)\n", base.pairs);
     return 0;
 }
