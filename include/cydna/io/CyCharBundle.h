@@ -5,6 +5,7 @@
 #include "cydna/core/Status.h"
 #include "cydna/deform/JointRegressor.h"
 #include "cydna/deform/Measurements.h"
+#include "cydna/deform/MorphEvaluator.h"
 #include "cydna/model/ArchetypePack.h"
 #include "cydna/model/DnaDocument.h"
 
@@ -33,6 +34,7 @@ struct CyCharExportResult {
     cysokl::u32 exportedMorphTargetCount = 0u;
     cysokl::u32 exportedJointCount = 0u;
     std::vector<MeasurementResult> measurements;  // one per pinned measurement: look for those not reached
+    std::vector<IgnoredSetting> ignoredSettings;  // settings of the character that the pack does not know
 };
 
 /// Formats the skin & eye material parameters of `doc` into the exact JSON schema

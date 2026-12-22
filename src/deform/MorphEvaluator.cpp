@@ -14,7 +14,8 @@ Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument&
     if (outWeights.size() != pack.morphDeltas.size()) {
         return Status::InvalidArgument;
     }
-    if (doc.topologyVersion != pack.baseMesh.topologyVersion) {
+    const bool isOtherPack = doc.archetypePackId != 0u && pack.packId != 0u && doc.archetypePackId != pack.packId;
+    if (isOtherPack || doc.topologyVersion != pack.baseMesh.topologyVersion) {
         return Status::TopologyMismatch;
     }
     std::fill(outWeights.begin(), outWeights.end(), 0.0f);
@@ -57,6 +58,30 @@ Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument&
         }
     }
     return Status::Ok;
+}
+
+std::vector<IgnoredSetting> findIgnoredSettings(const ArchetypePack& pack, const DnaDocument& doc) {
+    std::vector<IgnoredSetting> out;
+    const auto addNamed = [&](const std::vector<NamedWeight>& list, MorphCategory category) {
+        for (const NamedWeight& w : list) {
+            if (w.value == 0.0f || pack.findMorph(w.id, category) >= 0) continue;
+            out.push_back(IgnoredSetting{category, w.id, w.name, 0u, w.value});
+        }
+    };
+    const auto addCoefficients = [&](const std::vector<float>& list, MorphCategory category) {
+        const auto known = static_cast<std::size_t>(
+            std::count_if(pack.morphDeltas.begin(), pack.morphDeltas.end(),
+                          [category](const SparseMorphDelta& m) { return m.category == category; }));
+        for (std::size_t i = known; i < list.size(); ++i) {
+            if (list[i] != 0.0f) out.push_back(IgnoredSetting{category, 0u, {}, static_cast<cysokl::u32>(i), list[i]});
+        }
+    };
+    addNamed(doc.styleWeights, MorphCategory::Style);
+    addCoefficients(doc.bodyIdentityPca, MorphCategory::BodyIdentity);
+    addCoefficients(doc.faceIdentityPca, MorphCategory::FaceIdentity);
+    addNamed(doc.anatomicalSliders, MorphCategory::AnatomicalSlider);
+    addNamed(doc.asymmetrySliders, MorphCategory::Asymmetry);
+    return out;
 }
 
 Status computeMorphNormalDeltas(ArchetypePack& pack) {

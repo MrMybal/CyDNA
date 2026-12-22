@@ -555,6 +555,7 @@ Status exportCyCharBundle(const ArchetypePack& pack, const DnaDocument& doc, con
     outResult.exportedMorphTargetCount = options.includeFacsMorphTargets ? facsCount : 0u;
     outResult.exportedJointCount = static_cast<cysokl::u32>(pack.joints.size());
     outResult.measurements = std::move(character.measurements);
+    outResult.ignoredSettings = std::move(character.ignoredSettings);
     return Status::Ok;
 }
 

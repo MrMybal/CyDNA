@@ -5,6 +5,7 @@
 #include "cydna/core/Status.h"
 #include "cydna/deform/JointRegressor.h"
 #include "cydna/deform/Measurements.h"
+#include "cydna/deform/MorphEvaluator.h"
 #include "cydna/model/ArchetypePack.h"
 #include "cydna/model/DnaDocument.h"
 
@@ -19,6 +20,7 @@ struct EvaluatedCharacter {
     std::vector<cyskalyr::Vec3> normals;
     EvaluatedRig rig;
     std::vector<MeasurementResult> measurements;  // one per pinned measurement
+    std::vector<IgnoredSetting> ignoredSettings;  // unknown to the pack
 };
 
 /// Evaluates the settings of `doc` on `pack`: morph weights, pinned measurements, positions, distance

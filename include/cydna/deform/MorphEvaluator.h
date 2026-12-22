@@ -8,6 +8,7 @@
 #include "cydna/shared/GpuDnaTypes.h"
 
 #include <span>
+#include <string>
 #include <vector>
 
 namespace cydna {
@@ -24,9 +25,24 @@ struct GpuMorphBuffer {
 /// Evaluates the weight vector matching `pack.morphDeltas` from a `DnaDocument`
 /// (Style + BodyIdentity + FaceIdentity + AnatomicalSliders + Asymmetry). The pinned measurements are not
 /// applied here: evaluateCharacter() does the whole chain, applyPinnedMeasurements() that step.
+/// TopologyMismatch when the document was made for another pack: the same settings would give someone else. A
+/// document without a pack (archetypePackId 0) goes with any. To move a character to another pack on purpose,
+/// set its archetypePackId to the new one, then look at findIgnoredSettings().
 /// Zero allocation when `outWeights.size() == pack.morphDeltas.size()`.
 Status resolveDocumentMorphWeights(const ArchetypePack& pack, const DnaDocument& doc,
                                    std::span<float> outWeights) noexcept;
+
+/// A setting of a document that changes nothing, since the pack has no morph for it.
+struct IgnoredSetting {
+    MorphCategory category = MorphCategory::AnatomicalSlider;
+    ParamId id = 0u;         // Style, AnatomicalSlider, Asymmetry
+    std::string name;        // the same; empty when the document only has the id
+    cysokl::u32 index = 0u;  // BodyIdentity, FaceIdentity: place of the coefficient
+    float value = 0.0f;
+};
+
+/// Lists the settings of `doc` that `pack` does not know, those at 0 left out.
+std::vector<IgnoredSetting> findIgnoredSettings(const ArchetypePack& pack, const DnaDocument& doc);
 
 /// Gives normal deltas to the morphs that have none, so that evaluateMorphsCpu() and CyDnaMorphEval.slang
 /// light the moved surface and not the surface at rest. Call it once, when the pack is made. A morph also

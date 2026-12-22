@@ -2,8 +2,6 @@
 // Copyright (c) 2026 MrMybal CyberAlien — MIT License.
 #include "cydna/deform/CharacterEvaluator.h"
 
-#include "cydna/deform/MorphEvaluator.h"
-
 namespace cydna {
 
 Status evaluateCharacter(const ArchetypePack& pack, const DnaDocument& doc, EvaluatedCharacter& outCharacter,
@@ -15,6 +13,7 @@ Status evaluateCharacter(const ArchetypePack& pack, const DnaDocument& doc, Eval
 
     Status st = resolveDocumentMorphWeights(pack, doc, c.morphWeights);
     if (failed(st)) return st;
+    c.ignoredSettings = findIgnoredSettings(pack, doc);
     st = applyPinnedMeasurements(pack, doc, measurements, c.morphWeights, c.measurements);
     if (failed(st)) return st;
     st = evaluateMorphsCpu(pack, c.morphWeights, c.positions, {}, 0.0f);

@@ -54,7 +54,7 @@ struct CharacterAttachment {
 
 struct DnaDocument {
     std::string characterName;
-    PackId archetypePackId = 0u;
+    PackId archetypePackId = 0u;  // the pack the settings are made for; 0: any
     cysokl::u32 topologyVersion = 1u;
     cysokl::u64 seed = 0u;
 
