@@ -190,6 +190,7 @@ if(CYDNA_BUILD_TESTS)
 
     cydna_add_test(cydna_test_codec tests/test_codec.cpp)
     cydna_add_test(cydna_test_morph_rig tests/test_morph_and_rig.cpp)
+    cydna_add_test(cydna_test_eyes tests/test_eyes.cpp)
     cydna_add_test(cydna_test_normals tests/test_normals.cpp)
     cydna_add_test(cydna_test_rbf tests/test_rbf.cpp)
     cydna_add_test(cydna_test_garment_speed tests/test_garment_speed.cpp)

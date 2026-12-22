@@ -12,8 +12,8 @@ namespace cydna {
 
 struct EvaluatedEyeOrbit {
     cysokl::u32 eyeJointIndex = 0u;
-    cyskalyr::Vec3 centerCm = cyskalyr::Vec3::zero();
-    float eyeballRadiusCm = 1.2f;
+    cyskalyr::Vec3 centerCm = cyskalyr::Vec3::zero();  // centre of the globe, without the cornea
+    float eyeballRadiusCm = 1.2f;                      // to the farthest vertex: the top of the cornea
     float minEyelidClearanceCm = 0.0f;  // >= 0 means zero penetration
 };
 

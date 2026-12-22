@@ -123,6 +123,18 @@ int main(int argc, char** argv) {
     CHECK_MSG(normalError < 1.0, "normals are off by %.2f degrees on average", normalError);
     CHECK(copies > 0u);
 
+    // Each eye turns around the middle of its globe: apart from the cornea, all of it is at the same distance.
+    for (std::size_t e = 0; e < pack.eyeOrbits.size(); ++e) {
+        std::vector<float> distances;
+        for (std::size_t v = 0; v < mesh.vertexCount(); ++v) {
+            if (mesh.vertexParts[v] != pack.eyeOrbits[e].eyePart) continue;
+            distances.push_back(cyskalyr::length(mesh.positions[v] - rest.rig.eyeOrbits[e].centerCm));
+        }
+        std::sort(distances.begin(), distances.end());
+        const float low = distances[distances.size() / 10u], high = distances[distances.size() * 6u / 10u];
+        CHECK_MSG(high - low < 0.005f * high, "eye %zu is off centre: %.4f to %.4f cm", e, low, high);
+    }
+
     // A stylized and strong character, then each of its expressions.
     DnaDocument hero = neutral;
     hero.characterName = "Reference";
