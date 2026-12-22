@@ -33,11 +33,12 @@ Status buildCyKineFacialRig(const ArchetypePack& pack, cykine::MorphTargetSet& o
                             cykine::FacialRig& outFacialRig, cykine::GpuMorphBuffer* outGpuMorph = nullptr);
 
 /// Packs CyDNA's 8-influence skin weights into CyKine's 32-byte GpuSkinInfluence8 stream
-/// (uint16 bone indices remapped via `jointRemap`, unorm16 weights summing to 65535).
+/// (uint16 bone indices remapped via `jointRemap`, unorm16 weights summing to 65535), strongest first.
 Status packCyKineSkinInfluences8(std::span<const SkinInfluence8> skin, std::span<const cysokl::u16> jointRemap,
                                  std::vector<cykine::gpu::GpuSkinInfluence8>& outGpuSkin);
 
-/// Packs CyDNA's top-4 influences into CyKine's 16-byte GpuSkinInfluence stream (crowds/LBS/DLB).
+/// Packs the 4 strongest influences, with weights that sum to 1 again, into CyKine's 16-byte
+/// GpuSkinInfluence stream (crowds/LBS/DLB).
 Status packCyKineSkinInfluences4(std::span<const SkinInfluence8> skin, std::span<const cysokl::u16> jointRemap,
                                  std::vector<cykine::gpu::GpuSkinInfluence>& outGpuSkin);
 

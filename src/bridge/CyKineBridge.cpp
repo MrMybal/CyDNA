@@ -3,8 +3,10 @@
 #include "cydna/bridge/CyKineBridge.h"
 
 #include "cydna/model/FacialChannels.h"
+#include "cydna/model/SkinWeights.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string_view>
 
@@ -38,6 +40,26 @@ cysokl::i32 findCyKineWrinkleRegion(std::string_view name) noexcept {
 cysokl::u16 quantizeUnorm16(float w) noexcept {
     const float clamped = std::clamp(w, 0.0f, 1.0f);
     return static_cast<cysokl::u16>(std::lround(clamped * 65535.0f));
+}
+
+/// The strongest influences that fit in `joints`, in the numbering of the skeleton, as unorm16.
+Status quantizeInfluences(const SkinInfluence8& skin, std::span<const cysokl::u16> jointRemap,
+                          std::span<cysokl::u16> joints, std::span<cysokl::u16> weights) noexcept {
+    const SkinInfluence8 kept = strongestInfluences(skin, static_cast<cysokl::u32>(joints.size()));
+    for (std::size_t k = 0; k < joints.size() && kept.weights[k] > 0.0f; ++k) {
+        cysokl::u16 joint = kept.joints[k];
+        if (!jointRemap.empty()) {
+            if (joint >= jointRemap.size()) return Status::InvalidArgument;
+            joint = jointRemap[joint];
+        }
+        joints[k] = joint;
+        weights[k] = quantizeUnorm16(kept.weights[k]);
+    }
+    return Status::Ok;
+}
+
+cysokl::u32 packPair(cysokl::u16 a, cysokl::u16 b) noexcept {
+    return static_cast<cysokl::u32>(a) | (static_cast<cysokl::u32>(b) << 16u);
 }
 
 }  // namespace
@@ -159,29 +181,12 @@ Status packCyKineSkinInfluences8(std::span<const SkinInfluence8> skin, std::span
                                  std::vector<cykine::gpu::GpuSkinInfluence8>& outGpuSkin) {
     outGpuSkin.resize(skin.size());
     for (std::size_t v = 0; v < skin.size(); ++v) {
-        const auto& s = skin[v];
-        cysokl::u16 j[8]{};
-        cysokl::u16 w[8]{};
-        float sum = 0.0f;
-        for (int k = 0; k < 8; ++k) sum += std::max(0.0f, s.weights[k]);
-        const float inv = (sum > kUnitEpsilon) ? (1.0f / sum) : 0.0f;
-
-        for (int k = 0; k < 8; ++k) {
-            cysokl::u16 idx = s.joints[k];
-            if (!jointRemap.empty()) {
-                if (idx >= jointRemap.size()) return Status::InvalidArgument;
-                idx = jointRemap[idx];
-            }
-            j[k] = idx;
-            w[k] = quantizeUnorm16(std::max(0.0f, s.weights[k]) * inv);
-        }
-
-        auto pack2 = [](cysokl::u16 a, cysokl::u16 b) -> cysokl::u32 {
-            return static_cast<cysokl::u32>(a) | (static_cast<cysokl::u32>(b) << 16u);
-        };
+        std::array<cysokl::u16, 8> j{}, w{};
+        const Status st = quantizeInfluences(skin[v], jointRemap, j, w);
+        if (failed(st)) return st;
         outGpuSkin[v] = cykine::gpu::GpuSkinInfluence8{
-            pack2(j[0], j[1]), pack2(j[2], j[3]), pack2(j[4], j[5]), pack2(j[6], j[7]),
-            pack2(w[0], w[1]), pack2(w[2], w[3]), pack2(w[4], w[5]), pack2(w[6], w[7]),
+            packPair(j[0], j[1]), packPair(j[2], j[3]), packPair(j[4], j[5]), packPair(j[6], j[7]),
+            packPair(w[0], w[1]), packPair(w[2], w[3]), packPair(w[4], w[5]), packPair(w[6], w[7]),
         };
     }
     return Status::Ok;
@@ -191,28 +196,11 @@ Status packCyKineSkinInfluences4(std::span<const SkinInfluence8> skin, std::span
                                  std::vector<cykine::gpu::GpuSkinInfluence>& outGpuSkin) {
     outGpuSkin.resize(skin.size());
     for (std::size_t v = 0; v < skin.size(); ++v) {
-        const auto& s = skin[v];
-        cysokl::u16 j[4]{};
-        cysokl::u16 w[4]{};
-        float sum = 0.0f;
-        for (int k = 0; k < 4; ++k) sum += std::max(0.0f, s.weights[k]);
-        const float inv = (sum > kUnitEpsilon) ? (1.0f / sum) : 0.0f;
-
-        for (int k = 0; k < 4; ++k) {
-            cysokl::u16 idx = s.joints[k];
-            if (!jointRemap.empty()) {
-                if (idx >= jointRemap.size()) return Status::InvalidArgument;
-                idx = jointRemap[idx];
-            }
-            j[k] = idx;
-            w[k] = quantizeUnorm16(std::max(0.0f, s.weights[k]) * inv);
-        }
-
-        auto pack2 = [](cysokl::u16 a, cysokl::u16 b) -> cysokl::u32 {
-            return static_cast<cysokl::u32>(a) | (static_cast<cysokl::u32>(b) << 16u);
-        };
+        std::array<cysokl::u16, 4> j{}, w{};
+        const Status st = quantizeInfluences(skin[v], jointRemap, j, w);
+        if (failed(st)) return st;
         outGpuSkin[v] = cykine::gpu::GpuSkinInfluence{
-            pack2(j[0], j[1]), pack2(j[2], j[3]), pack2(w[0], w[1]), pack2(w[2], w[3]),
+            packPair(j[0], j[1]), packPair(j[2], j[3]), packPair(w[0], w[1]), packPair(w[2], w[3]),
         };
     }
     return Status::Ok;

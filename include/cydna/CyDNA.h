@@ -18,4 +18,5 @@
 #include "cydna/model/DnaDocument.h"
 #include "cydna/model/FacialChannels.h"
 #include "cydna/model/MaterialParams.h"
+#include "cydna/model/SkinWeights.h"
 #include "cydna/shared/GpuDnaTypes.h"

@@ -3,18 +3,13 @@
 #include "cydna/CyDNA.h"
 #include "cydna/bridge/CyKineBridge.h"
 
+#include "support/Check.h"
+#include "support/SkinCases.h"
+
 #include <cmath>
 #include <cstdio>
 
 using namespace cydna;
-
-#define CHECK(cond)                                                                                \
-    do {                                                                                           \
-        if (!(cond)) {                                                                             \
-            std::fprintf(stderr, "FAIL [%s:%d]: %s\n", __FILE__, __LINE__, #cond);                 \
-            return 1;                                                                              \
-        }                                                                                          \
-    } while (0)
 
 int main() {
     const ArchetypePack pack = buildCalibrationArchetypePack();
@@ -124,6 +119,35 @@ int main() {
     CHECK(succeeded(packCyKineSkinInfluences8(pack.skinWeights, tgtRemap, gpuSkin8)));
     CHECK(succeeded(packCyKineSkinInfluences4(pack.skinWeights, tgtRemap, gpuSkin4)));
     CHECK(gpuSkin8.size() == vCount && gpuSkin4.size() == vCount);
+
+    // The strongest influences are kept, in the numbering of the target skeleton.
+    const auto cases = testsupport::skinCases();
+    std::vector<SkinInfluence8> hard;
+    for (const auto& c : cases) hard.push_back(c.skin);
+    CHECK(succeeded(packCyKineSkinInfluences8(hard, {}, gpuSkin8)));
+    CHECK(succeeded(packCyKineSkinInfluences4(hard, {}, gpuSkin4)));
+    const auto unpack = [](std::initializer_list<cysokl::u32> joints, std::initializer_list<cysokl::u32> weights) {
+        std::vector<std::pair<unsigned, float>> out;
+        for (std::size_t i = 0; i < joints.size(); ++i) {
+            const cysokl::u32 j = joints.begin()[i], w = weights.begin()[i];
+            out.emplace_back(j & 0xFFFFu, static_cast<float>(w & 0xFFFFu) / 65535.0f);
+            out.emplace_back(j >> 16u, static_cast<float>(w >> 16u) / 65535.0f);
+        }
+        return out;
+    };
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        const auto& s8 = gpuSkin8[i];
+        const auto& s4 = gpuSkin4[i];
+        testsupport::checkSkin(cases[i], unpack({s4.joints01, s4.joints23}, {s4.weights01, s4.weights23}), 1.0e-4f);
+        testsupport::checkSkin(cases[i],
+                               unpack({s8.joints01, s8.joints23, s8.joints45, s8.joints67},
+                                      {s8.weights01, s8.weights23, s8.weights45, s8.weights67}),
+                               1.0e-4f);
+    }
+    const std::vector<cysokl::u16> reversed = {14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+    CHECK(succeeded(packCyKineSkinInfluences4(hard, reversed, gpuSkin4)));
+    CHECK((gpuSkin4[1].joints01 & 0xFFFFu) == 6u);  // joint 8, the strongest of the second case
+    CHECK(packCyKineSkinInfluences4(hard, std::span(reversed).first(8u), gpuSkin4) == Status::InvalidArgument);
 
     std::printf("cydna_test_kine_bridge: OK (retargetScale=%.3f, facialTargets=%u)\n", retargeter.translationScale(),
                 morphSet.count());

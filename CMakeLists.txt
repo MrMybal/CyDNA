@@ -68,6 +68,7 @@ add_library(CyDNACore STATIC
     src/model/DnaDocument.cpp
     src/model/FacialChannels.cpp
     src/model/ArchetypePack.cpp
+    src/model/SkinWeights.cpp
     src/deform/MorphEvaluator.cpp
     src/deform/JointRegressor.cpp
     src/deform/SurfaceAttachment.cpp
@@ -186,6 +187,7 @@ if(CYDNA_BUILD_TESTS)
     cydna_add_test(cydna_test_validation tests/test_validation.cpp)
     cydna_add_test(cydna_test_cychar_export tests/test_cychar_export.cpp)
     cydna_add_test(cydna_test_glb_skeleton tests/test_glb_skeleton.cpp)
+    cydna_add_test(cydna_test_skin_weights tests/test_skin_weights.cpp)
 
     if(CYDNA_ENABLE_CYKINE)
         cydna_add_test(cydna_test_kine_bridge tests/test_kine_bridge.cpp)

@@ -4,6 +4,7 @@
 
 #include "cydna/deform/MorphEvaluator.h"
 #include "cydna/io/DnaCodec.h"
+#include "cydna/model/SkinWeights.h"
 
 #include <algorithm>
 #include <array>
@@ -202,16 +203,17 @@ Status exportCharacterGlb(const ArchetypePack& pack, const DnaDocument& doc, con
         std::vector<std::array<cysokl::u16, 4>> j0(vCount), j1(vCount);
         std::vector<std::array<float, 4>> w0(vCount), w1(vCount);
         for (cysokl::u32 v = 0; v < vCount; ++v) {
-            const auto& sw = pack.skinWeights[v];
-            for (int k = 0; k < 4; ++k) {
-                j0[v][static_cast<std::size_t>(k)] = sw.joints[static_cast<std::size_t>(k)];
-                w0[v][static_cast<std::size_t>(k)] = sw.weights[static_cast<std::size_t>(k)];
-                j1[v][static_cast<std::size_t>(k)] = sw.joints[static_cast<std::size_t>(k + 4)];
-                w1[v][static_cast<std::size_t>(k)] = sw.weights[static_cast<std::size_t>(k + 4)];
-                if (sw.weights[static_cast<std::size_t>(k + 4)] > 0.0f) hasSkin1 = true;
+            // Strongest first: a reader that knows JOINTS_0 only still gets the 4 that matter.
+            const SkinInfluence8 sw =
+                strongestInfluences(pack.skinWeights[v], options.exportEightSkinInfluences ? 8u : 4u);
+            for (std::size_t k = 0; k < 4u; ++k) {
+                j0[v][k] = sw.joints[k];
+                w0[v][k] = sw.weights[k];
+                j1[v][k] = sw.joints[k + 4u];
+                w1[v][k] = sw.weights[k + 4u];
             }
+            hasSkin1 = hasSkin1 || sw.weights[4] > 0.0f;
         }
-        hasSkin1 = hasSkin1 && options.exportEightSkinInfluences;
 
         const cysokl::u32 bvJ0 = addView(j0.data(), j0.size() * 8u, 34962u);
         accJ0 = static_cast<cysokl::u32>(accessors.size());
