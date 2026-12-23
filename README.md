@@ -1,5 +1,7 @@
 # CyDNA
 
+[English](README.md) · [Français](README.fr.md) · [GitHub](https://github.com/MrMybal/CyDNA) · [0.1.0](VERSION.md)
+
 C++20 and Slang parametric character library (**realistic and stylized**) for the **Cyngine** ecosystem (`CyKine`, `Cyveyl`, `CyBSSRDF`, `CyCharStudio`).
 
 * **License**: [MIT](LICENSE)
